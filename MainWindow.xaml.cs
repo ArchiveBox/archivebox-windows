@@ -58,12 +58,38 @@ public partial class MainWindow : Window
             tray.ContextMenuStrip.Items.Add(text, null, (_,_) => ActivateTask(action));
         tray.ContextMenuStrip.Items.Add("Exit", null, async (_,_) => await Quit());
         timer.Tick += async (_,_) => await Poll();
+        foreach (var (title, glyph, link) in new[] {
+            ("iOS", "\uE8EA", "https://app.archivebox.io/"),
+            ("Android", "\uE8CC", "https://android.archivebox.io/"),
+            ("Mac", "\uE770", "https://app.archivebox.io/#your-server-your-choice"),
+            ("Windows", "\uE782", "https://windows.archivebox.io/"),
+            ("Linux", "\uE756", "https://linux.archivebox.io/"),
+            ("Docker", "\uE7B8", "https://archivebox.io/#install-compose"),
+        }) {
+            var content = new StackPanel();
+            content.Children.Add(new TextBlock { Style = (Style)FindResource("SetupIcon"), Text = glyph, FontSize = 22 });
+            content.Children.Add(new TextBlock { Text = title, TextAlignment = TextAlignment.Center, FontWeight = FontWeights.SemiBold });
+            var button = new Button { Style = (Style)FindResource("SetupChoice"), Content = content };
+            AutomationProperties.SetName(button, title);
+            button.Click += (_,_) => Launch(new Uri(link));
+            Platforms.Children.Add(button);
+        }
         SelectMode(settings.OpenOnLaunch != "remote");
+        if (NewDisk && settings.OpenOnLaunch == "") ShowSetup();
         UpdateState();
+    }
+
+    private void ShowSetup(object? sender = null, RoutedEventArgs? e = null)
+    {
+        SetupGuide.Visibility = Visibility.Visible;
+        Options.Visibility = Visibility.Collapsed;
+        Preferences.ScrollToTop();
     }
 
     private void SelectMode(bool local)
     {
+        SetupGuide.Visibility = Visibility.Collapsed;
+        Options.Visibility = Visibility.Visible;
         LocalChoice.IsChecked = local;
         RemoteChoice.IsChecked = !local;
         LocalCard.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
@@ -74,6 +100,7 @@ public partial class MainWindow : Window
     {
         SelectMode(sender == LocalChoice);
         Status.Text = "";
+        if (sender == SetupRemote) Address.Focus();
     }
     private void CopyAddress(object sender, RoutedEventArgs e)
     {
@@ -199,7 +226,7 @@ public partial class MainWindow : Window
         Backup.Visibility = Stop.Visibility = server.Running ? Visibility.Visible : Visibility.Collapsed;
         Files.Visibility = Files.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
         Choose.Visibility = server.Running ? Visibility.Collapsed : Visibility.Visible;
-        Options.IsEnabled = !busy;
+        SetupGuide.IsEnabled = Options.IsEnabled = !busy;
         Busy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         CancelBoot.Visibility = busy && server.Running && server.Origin == null ? Visibility.Visible : Visibility.Collapsed;
         Refresh.IsEnabled = External.IsEnabled = BrowserHost.IsVisible;
@@ -424,6 +451,7 @@ public partial class MainWindow : Window
     {
         BrowserHost.Visibility = Visibility.Collapsed;
         Preferences.Visibility = Visibility.Visible;
+        SelectMode(LocalChoice.IsChecked == true);
         Preferences.ScrollToTop();
         SelectPage(null);
         UpdateState();
@@ -448,6 +476,7 @@ public partial class MainWindow : Window
 
     private async void StartLocal(object sender, RoutedEventArgs e)
     {
+        SelectMode(true);
         if (UsingLocal) Navigate(Snapshots); else await Connect(true);
     }
     private async void ConnectRemote(object sender, RoutedEventArgs e) => await Connect(false);

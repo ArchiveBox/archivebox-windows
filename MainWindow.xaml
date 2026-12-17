@@ -92,7 +92,32 @@
                     </Border>
                     <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <ProgressBar x:Name="Busy" Height="4" Margin="0,0,0,10" Visibility="Collapsed" IsIndeterminate="True" AutomationProperties.Name="Connecting"/>
+                    <StackPanel x:Name="SetupGuide">
+                        <TextBlock Text="Where do you want your data to live?" TextWrapping="Wrap" FontSize="24" FontWeight="SemiBold"/>
+                        <TextBlock Margin="0,12" TextWrapping="Wrap" Text="Your server is the device that downloads web pages and stores your archive."/>
+                        <TextBlock TextWrapping="Wrap" Text="On and plugged in most of the time"/>
+                        <TextBlock TextWrapping="Wrap" Text="&gt;2 GB RAM (ideally &gt;4 GB) · &gt;50 GB free storage" Margin="0,4,0,12"/>
+                        <UniformGrid Columns="2">
+                            <Button x:Name="SetupLocal" Click="StartLocal" Style="{StaticResource SetupChoice}" AutomationProperties.Name="This PC">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SetupIcon}" Text="&#xE7F8;"/>
+                                    <TextBlock Style="{StaticResource Heading}" Text="This PC" TextAlignment="Center"/>
+                                    <TextBlock Text="Save pages here with ArchiveBox Server." TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SetupRemote" Click="SelectServer" Style="{StaticResource SetupChoice}" AutomationProperties.Name="Remote server">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SetupIcon}" Text="&#xE968;"/>
+                                    <TextBlock Style="{StaticResource Heading}" Text="Remote server" TextAlignment="Center" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Connect to a server on another device." TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                        <TextBlock Style="{StaticResource Heading}" Text="Set up another device" Margin="0,14,0,8"/>
+                        <UniformGrid Columns="2" x:Name="Platforms"/>
+                    </StackPanel>
                     <StackPanel x:Name="Options">
+                        <Button x:Name="BackToSetup" Click="ShowSetup" Content="Back to setup" HorizontalAlignment="Left" Margin="0,0,0,12"/>
                         <WrapPanel Margin="0,2,0,16">
                             <RadioButton x:Name="LocalChoice" GroupName="Server" IsChecked="True" Click="SelectServer" Content="Run Server Locally" Margin="0,0,22,0"/>
                             <RadioButton x:Name="RemoteChoice" GroupName="Server" Click="SelectServer" Content="Connect to remote server"/>

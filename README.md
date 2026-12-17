@@ -17,7 +17,7 @@
 <a href="https://windows.archivebox.io/screenshots/#snapshots"><img src="https://windows.archivebox.io/screenshots/Snapshots.png" width="900" alt="ArchiveBox on Windows with Snapshots open and the collection sidebar visible"></a>
 </p>
 
-**Extract the ZIP and open `ArchiveBox.exe`.** Choose **Set up on this PC** to create an administrator account, or enter your server address and API key in **Connection Settings**.
+**Extract the ZIP and open `ArchiveBox.exe`.** Choose **This PC** to create an administrator account, or enter your server address and API key in **Connection Settings**.
 
 - 📥 **Save links.** Paste URLs with `Ctrl+Shift+V`, add tags and start a crawl.
 - 🔎 **Find a page.** Press `Ctrl+K` to search, then open a snapshot to revisit the saved copy.

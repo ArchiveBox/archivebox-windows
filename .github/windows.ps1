@@ -135,14 +135,17 @@ $original = [IO.File]::ReadAllBytes($scriptPath)
 try {
     [IO.File]::AppendAllText($scriptPath, [IO.File]::ReadAllText("$PSScriptRoot/gallery.js"))
     $process = Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -PassThru
-    $null = Find-Control 'Local'
+    $null = Find-Control 'SetupLocal'
 } finally {
     [IO.File]::WriteAllBytes($scriptPath, $original)
 }
 try {
     Start-Sleep -Seconds 1
     Save-Screen 'Welcome'
-    Invoke-Control 'Local'
+    Invoke-Control 'SetupRemote'
+    $null = Find-Control 'Address'
+    Invoke-Control 'BackToSetup'
+    Invoke-Control 'SetupLocal'
     (Find-Control 'Username').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('archivist')
     (Find-Control 'Password').SetFocus()
     $password = [guid]::NewGuid().ToString('N')

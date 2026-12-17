@@ -1,0 +1,60 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--abx-ink); background: var(--abx-paper); }
+a { color: var(--abx-accent); text-underline-offset: .2em; }
+a:hover { color: var(--abx-accent-hover); }
+a:focus-visible { outline: 3px solid var(--abx-accent); outline-offset: 5px; }
+.skip { position: fixed; top: -6em; left: 1rem; padding: .75rem; background: white; z-index: 101; }
+.skip:focus { top: 1rem; }
+main { margin: 0 auto; width: min(100% - 48px, 1280px); font-size: 17px; line-height: 1.65; }
+h1, h2 { line-height: 1.12; text-wrap: balance; margin: 0; letter-spacing: -.045em; }
+h1 { font-size: clamp(46px, 5.7vw, 80px); line-height: 1.03; font-weight: 760; }
+h2 { font-size: clamp(28px, 3vw, 38px); }
+p { color: #635a63; margin: .8em 0 0; }
+.hero { display: grid; grid-template-columns: 4fr 6fr; gap: 5%; align-items: center; padding: clamp(40px, 6vw, 84px) 0; }
+.hero .icon { border-radius: 14px; margin-bottom: 14px; }
+.hero p { font-size: clamp(18px, 1.6vw, 22px); line-height: 1.5; }
+.hero .portable { font-size: 14px; margin-top: 12px; }
+.actions { display: flex; gap: 18px 24px; flex-wrap: wrap; margin-top: 30px; align-items: center; font-size: 15px; font-weight: 650; }
+.actions .button { padding: 14px 22px; font-size: 15px; }
+.screen, .screen img { display: block; width: 100%; height: auto; border-radius: 10px; }
+.screen { box-shadow: 0 0 0 1px #39132c1a, 0 3px 8px #39132c12, 0 18px 44px #461e3129; }
+.screen:hover { outline: 2px solid var(--abx-accent); }
+.features { border-top: 1px solid var(--abx-line); display: grid; grid-template-columns: repeat(3,1fr); gap: 4%; padding: 44px 0 12px; }
+.features h2 { font-size: 23px; }
+.features p { font-size: 16px; }
+kbd { font-size: .84em; padding: 2px 5px; border: 1px solid #cfc6c8; border-bottom-width: 2px; border-radius: 4px; }
+#get-started { margin: 56px auto 88px; max-width: 750px; }
+#get-started ul { list-style: none; padding: 0; }
+#get-started li { padding: 20px 0; border-top: 1px solid var(--abx-line); }
+#get-started li > strong { font-size: 21px; }
+#get-started li p { margin-top: 4px; }
+.gallery { display: grid; grid-template-columns: 245px minmax(0,1fr); align-items: start; gap: 50px; margin: 54px 0 100px; }
+.gallery nav { position: sticky; top: 110px; }
+.gallery nav > a, .gallery nav p { font-size: 14px; }
+.gallery nav h1 { margin: 12px 0 22px; font-size: 40px; }
+.gallery ul { list-style: none; padding: 0; }
+.gallery li a { display: inline-block; line-height: 2.5; }
+.gallery article + article { margin-top: 56px; }
+.gallery article p { margin-top: 6px; }
+.gallery figure { margin: 22px 0 0; }
+.gallery figcaption { text-align: right; margin-top: 15px; font-size: 14px; }
+@media(max-width: 920px) {
+  .hero, .gallery, .features { grid-template-columns: minmax(0,1fr); gap: 36px; }
+  .hero { text-align: center; }
+  .actions { justify-content: center; }
+  .hero p { max-width: 32em; margin-inline: auto; }
+  .gallery nav { position: static; }
+  .gallery ul { display: flex; flex-wrap: wrap; gap: 0 20px; }
+  .gallery nav h1, .gallery ul { margin-bottom: 0; }
+}
+@media(max-width: 480px) {
+  main { width: calc(100% - 36px); }
+  .abx-header .abx-nav > a { margin-left: 7px; padding-left: 7px; }
+  .abx-header .abx-nav .abx-cta { padding-inline: 10px; margin-left: 7px; }
+  .hero .icon { width: 52px; height: 52px; }
+  .gallery { margin-top: 30px; }
+  .gallery li a { line-height: 2.25; }
+}
+@media(max-width: 360px) {
+  .abx-header .abx-nav > a[href^="https://github.com"]:not(.abx-cta) { display: none; }
+}

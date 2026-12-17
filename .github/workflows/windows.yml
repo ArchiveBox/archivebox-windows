@@ -29,3 +29,31 @@ jobs:
           path: dist/win-x64/
           compression-level: 1
           retention-days: 7
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    concurrency: windows-download
+    steps:
+      - name: Publish the tested portable ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Keep the artifact's exact bytes, and never serve a slower older run
+          # over a newer build on the stable Windows download URL.
+          if [ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then exit 0; fi
+          file=ArchiveBox-Windows-x64.zip
+          id=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[]|select(.name=="ArchiveBox-Windows-x64")|.id')
+          gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$file"
+          unzip -tq "$file"
+          sha256sum "$file" > "$file.sha256"
+          if ! gh release view windows >/dev/null 2>&1; then
+            gh release create windows --target "$GITHUB_SHA" --prerelease --title "ArchiveBox for Windows" --notes "Extract the ZIP and open ArchiveBox.exe."
+          fi
+          gh release upload windows "$file" "$file.sha256" --clobber
+          gh release edit windows --notes "Extract the ZIP and open ArchiveBox.exe. [Build and screenshots](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)"

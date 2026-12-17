@@ -7,6 +7,7 @@ function prepareArchiveBox() {
     // Include the server's 18/24 px padding in that width at every zoom.
     const style = document.createElement('style');
     style.textContent = `
+        body > #progress { max-width:100%; }
         #changelist-form .results:is(.library-empty,.search-empty-state) {
             box-sizing:border-box; max-width:100%; overflow-wrap:anywhere;
         }

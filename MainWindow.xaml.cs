@@ -318,7 +318,7 @@ public partial class MainWindow : Window
                 settings.Save();
             }
             ShowPreferences();
-            Status.Text = ex.Message;
+            Status.Text = ex is System.Net.Http.HttpRequestException ? ex.GetBaseException().Message : ex.Message;
         }
         finally { busy = false; UpdateState(); }
     }

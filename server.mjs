@@ -138,13 +138,16 @@ async function boot({directory, username = '', password = '', tailnet = false}) 
     const deadline = Date.now() + 240000;
     while (!stopping && Date.now() < deadline) {
         try {
-            const response = await fetch(origin + '/health/', {redirect:'error', signal: AbortSignal.timeout(5000)});
+            const response = await fetch(origin + '/health/', {headers:{Connection:'close'}, redirect:'error', signal: AbortSignal.timeout(5000)});
             if (response.ok && await response.text() === 'OK') {
                 await vm.sync();
+                // The initial export starts another process in the guest.
+                // Finish that disk work before handing off to the login flow.
+                await backup();
+                if (stopping) return;
                 report({ready: origin});
                 if (tailnet) unshare = shareTailnet(device, forward, report);
                 backupTimer = setInterval(backup, 60000);
-                backup();
                 // Captures continue writing after the Add request completes.
                 syncing = setInterval(() => vm.sync().catch(error => stop(error.message)), 5000);
                 return;
@@ -169,10 +172,8 @@ async function stop(error) {
             server.kill('SIGTERM');
             await Promise.race([server.ended, delay(10000)]);
         }
-        if (backupTimer) {
-            await exporting;
-            await backup();
-        }
+        await exporting;
+        if (backupTimer) await backup();
         await vm?.sync();
         await vm?.stop();
     } catch (failure) {

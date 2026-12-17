@@ -57,6 +57,9 @@ internal record Account(Uri Origin, Uri Admin, string Name, string Value, bool S
 
     private static async Task<JsonElement> Request(HttpRequestMessage request)
     {
+        // The guest closes idle vsock connections independently of the
+        // Windows pool. Never replay a login POST on a stale connection.
+        if (request.RequestUri!.IsLoopback) request.Headers.ConnectionClose = true;
         using var response = await Http.SendAsync(request);
         if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
             throw new InvalidOperationException("Check your administrator credentials.");

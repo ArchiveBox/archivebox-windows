@@ -1,0 +1,25 @@
+server.mjs
+  s_cbdca2b452bda0::t_0d4874f1d40a3b 1,88-91,93
+.github/windows.ps1
+  s_cbdca2b452bda0::t_0d4874f1d40a3b 27-32
+.github/gallery.mjs
+  s_cbdca2b452bda0::t_b74ebf907370b4 23,35-42
+embedded.js
+  s_cbdca2b452bda0::t_e9115bf61f4427 11-13,25-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9e0d4c41931862a29f1ffe97e9fe08979b1cfef6",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

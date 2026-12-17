@@ -24,6 +24,12 @@ function Invoke-Control($id) {
     (Find-Control $id).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 function Save-Screen($name) {
+    # Track physical pages separately from Windows commit charge. Reserving
+    # the guest address space and touching those pages have different costs.
+    $vm = Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$PWD\dist\win-x64\node.exe" }
+    if ($vm) {
+        Write-Host ("$name VM working set {0:N0} MiB, peak {1:N0} MiB, private {2:N0} MiB" -f ($vm.WorkingSet64/1MB), ($vm.PeakWorkingSet64/1MB), ($vm.PrivateMemorySize64/1MB))
+    }
     $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bitmap = New-Object Drawing.Bitmap($area.Width, $area.Height)
     $graphics = [Drawing.Graphics]::FromImage($bitmap)

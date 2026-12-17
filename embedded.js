@@ -8,6 +8,9 @@ function prepareArchiveBox() {
     const style = document.createElement('style');
     style.textContent = `
         body > #progress { max-width:100%; }
+        /* A fixed progress overlay covers the agent's composer and controls.
+           The sidebar continues to show live status while the agent is open. */
+        body.opencode-agent #progress-monitor { display:none !important; }
         #changelist-form .results:is(.library-empty,.search-empty-state) {
             box-sizing:border-box; max-width:100%; overflow-wrap:anywhere;
         }
@@ -19,7 +22,15 @@ function prepareArchiveBox() {
         root.classList.add('archivebox-native-activity');
         document.querySelectorAll('body style').forEach(style => document.head.append(style));
         const csrf = document.querySelector('input[name="csrfmiddlewaretoken"]');
-        if (monitor.classList.contains('collapsed')) document.getElementById('progress-collapse')?.click();
+        if (monitor.classList.contains('collapsed')) {
+            // The server remembers Details across pages. Expanding Activity
+            // should not also expand it over every subsequent destination.
+            const key = 'progress-monitor-collapsed';
+            const saved = localStorage.getItem(key);
+            document.getElementById('progress-collapse')?.click();
+            if (saved === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, saved);
+        }
         document.body.replaceChildren(monitor);
         if (csrf) document.body.append(csrf);
         return;

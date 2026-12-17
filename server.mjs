@@ -1,4 +1,4 @@
-import { availableParallelism } from 'node:os';
+import { availableParallelism, totalmem } from 'node:os';
 import { createServer, BlockList } from 'node:net';
 import { Duplex, Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
@@ -85,10 +85,12 @@ async function boot({directory, username = '', password = ''}) {
         await truncate(temp, 8 * 1024 ** 3);
         await rename(temp, disk);
     }
+    // Unkernel backs pages on first touch but cannot resize a running guest.
+    // Leave half the PC for Windows on smaller machines. The Apple guest's
+    // ceiling gives Chromium and OpenCode room to run together on larger PCs.
+    const memoryMiB = Math.min(3968, Math.max(2048, Math.floor(totalmem() / (2 * 1024 ** 2))));
     vm = await createKernel({
-        // Chromium and OpenCode can run together. Match the Apple Unkernel guest
-        // ceiling so the worker retains its 512 MiB memory reserve.
-        kernel, cpus, memoryMiB: 3968, net: network,
+        kernel, cpus, memoryMiB, net: network,
         distro: join(import.meta.dirname, 'archivebox.erofs'),
         disks: [await openDisk(disk)],
         mounts: {

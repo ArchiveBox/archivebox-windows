@@ -20,7 +20,7 @@ try {
             });
         });
     } else if (screen === 'Search') {
-        await page.waitForURL('**/admin/core/snapshot/?q=pixel');
+        await page.waitForURL(url => url.pathname === '/admin/core/snapshot/' && url.searchParams.get('q') === 'pixel', {waitUntil:'domcontentloaded'});
         await page.getByText(/Pixel art for an incompetent artist/i).first().waitFor();
     } else if (screen === 'Agent') {
         await page.locator('#opencode-agent-welcome-dismiss').waitFor();
@@ -32,13 +32,17 @@ try {
         await link.waitFor();
         await link.click();
         const preview = page.locator('#main-frame');
+        // A narrow WebView defaults to the screenshot, even for a WACZ.
+        // Explicitly select the plugin and leave room to see its output.
+        const toggle = page.getByRole('button', {name:'Toggle saved outputs'});
+        await toggle.waitFor();
+        if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+        await page.getByRole('button', {name:forum ? /^Embedded media,/ : /^Web,/}).click();
+        await page.getByRole('link', {name:forum ? 'Preview forumdl' : 'Preview archivewebpage', exact:true}).click();
+        await toggle.click();
         if (forum) {
-            await page.getByRole('button', {name:/^Embedded media,/}).click();
-            await page.getByRole('link', {name:'Preview forumdl', exact:true}).click();
             await preview.contentFrame().locator('.comment').nth(1).waitFor();
         } else {
-            // ArchiveWeb.page is the article's primary Web capture. A card
-            // thumbnail by itself is insufficient evidence of WACZ replay.
             await page.locator('#main-frame[src*="archivewebpage.wacz"]').waitFor();
             const replay = f => f.url().includes('/replay/w/');
             const frame = page.frames().find(replay) || await page.waitForEvent('framenavigated', replay);

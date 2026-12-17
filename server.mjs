@@ -10,6 +10,7 @@ import { bundledBoot, bundledKernelUrl, createImageFromKwsparse, createKernel,
          directBackend, loadKernelModule, nodeFs, openDisk, policyBackend } from 'unkernel';
 
 import { tailscaleDevice, shareTailnet } from './tailnet.mjs';
+import { archiveFs } from './archive.mjs';
 
 let device, unshare;
 const report = event => console.log(JSON.stringify(event));
@@ -112,7 +113,7 @@ async function boot({directory, username = '', password = '', tailnet = false}) 
     // and its WAL all retain local ext4 semantics and kernel file locks.
     const dirs = await vm.exec('/bin/mkdir', ['-p', '/home/user/data/archive'], {user:'user'});
     if (dirs.exitCode !== 0) throw Error(dirs.stderr);
-    await vm.mount('/home/user/data/archive', nodeFs(join(data, 'archive')));
+    await vm.mount('/home/user/data/archive', archiveFs(join(data, 'archive')));
     await new Promise((resolve, reject) => listener.once('error', reject).listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + listener.address().port;
     device = await tailscaleDevice();

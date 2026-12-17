@@ -9,7 +9,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -157,7 +157,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$file"
           echo "${DIGEST#sha256:}  $file" | sha256sum -c -
           unzip -tq "$file"
-          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs tailnet.mjs embedded.js archivebox.erofs opencode.tar; do
+          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs archive.mjs tailnet.mjs embedded.js archivebox.erofs opencode.tar; do
             unzip -Z1 "$file" "$entry"
           done
       - uses: actions/checkout@v7

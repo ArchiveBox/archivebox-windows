@@ -62,7 +62,7 @@ public partial class MainWindow : Window
             ("iOS", "\uE8EA", "https://app.archivebox.io/"),
             ("Android", "\uE8CC", "https://android.archivebox.io/"),
             ("Mac", "\uE770", "https://app.archivebox.io/#your-server-your-choice"),
-            ("Windows", "\uE782", "https://windows.archivebox.io/"),
+            ("Windows", "\uECA5", "https://windows.archivebox.io/"),
             ("Linux", "\uE756", "https://linux.archivebox.io/"),
             ("Docker", "\uE7B8", "https://archivebox.io/#install-compose"),
         }) {

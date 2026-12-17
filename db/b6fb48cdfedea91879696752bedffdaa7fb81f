@@ -1,0 +1,27 @@
+.github/distribution/install.ps1
+  s_cbdca2b452bda0::t_fa3a089dacea9d 14-15,24,27,29-34
+.github/display.ps1
+  s_cbdca2b452bda0::t_97b00fd31baebd 1-43
+.github/workflows/release.yml
+  s_cbdca2b452bda0::t_263e7534f2be44 48,54-59,61-66,75,90,93-94,99-101,124
+.github/windows.ps1
+  s_cbdca2b452bda0::t_fa3a089dacea9d 131-132,139,147-150,164-165,168,178-180,189
+.github/workflows/pages.yml
+  s_cbdca2b452bda0::t_fa3a089dacea9d 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dbb6fb48cdfedea91879696752bedffdaa7fb81f",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

@@ -311,7 +311,16 @@ public partial class MainWindow : Window
              uri.GetLeftPart(UriPartial.Authority) == session.Origin.GetLeftPart(UriPartial.Authority));
         core.NavigationStarting += (_,e) => {
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) { e.Cancel = true; return; }
-            if (Internal(uri)) return;
+            if (Internal(uri))
+            {
+                // File drops and links navigate inside WebView2 without a
+                // sidebar click. Keep the selected destination in sync.
+                var path = uri.AbsolutePath.TrimStart('/');
+                if (path == "admin/" && uri.Fragment == "#activity") path = Activity;
+                if (path == "admin/core/snapshot/") path = Snapshots;
+                SelectPage(path);
+                return;
+            }
             e.Cancel = true;
             if (e.IsUserInitiated) Launch(uri);
         };

@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 $desktop = [Windows.Automation.AutomationElement]::RootElement
 $tree = [Windows.Automation.TreeScope]::Descendants
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility'
 $process = Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -PassThru
 $folder = Join-Path $env:LOCALAPPDATA 'ArchiveBox/Server/data'
 New-Item -ItemType Directory -Path screenshots | Out-Null

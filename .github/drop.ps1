@@ -8,6 +8,7 @@ public static class DesktopDrag {
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hwnd, int x, int y, int width, int height, bool repaint);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int command);
 }
 '@
 
@@ -34,8 +35,9 @@ $source = [Windows.Automation.AutomationElement]::FromHandle($handle)
 $items = New-Object Windows.Automation.PropertyCondition(
     [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem)
 
-function Import-TextFile($basename, $expected) {
+function Import-TextFile($basename, $expected, $screenshot) {
     # Leave the right-hand part of the real document exposed under Explorer.
+    [void][DesktopDrag]::ShowWindow($handle, 9)
     [void][DesktopDrag]::MoveWindow($handle, 0, 60, 540, 520, $true)
     [void][DesktopDrag]::SetForegroundWindow($handle)
     $deadline = [DateTime]::UtcNow.AddSeconds(15)
@@ -61,28 +63,42 @@ function Import-TextFile($basename, $expected) {
     } finally {
         [DesktopDrag]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
     }
+    [void][DesktopDrag]::ShowWindow($handle, 6)
     [void][DesktopDrag]::SetForegroundWindow($process.MainWindowHandle)
-    # The importer focuses its editable URL field. Read what the user can
-    # copy, not the source file on disk or a value injected into the page.
+    # WebView2 runs in a separate process. Traverse from the window without a
+    # process filter and read the field directly, independent of keyboard focus.
+    $edits = New-Object Windows.Automation.PropertyCondition(
+        [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
+    $counter = New-Object Windows.Automation.PropertyCondition(
+        [Windows.Automation.AutomationElement]::NameProperty, "$($expected.Count) URLs detected")
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
     do {
-        Start-Sleep -Milliseconds 800
-        [Windows.Forms.Clipboard]::Clear()
-        [Windows.Forms.SendKeys]::SendWait('^a^c')
-        Start-Sleep -Milliseconds 250
-        $actual = [Windows.Forms.Clipboard]::GetText().Trim() -replace "\r",""
-        if ($actual -ceq ($expected -join "`n")) { break }
-        if ([DateTime]::UtcNow -gt $deadline) { throw "Unexpected URL field after dragging $basename.txt" }
+        Start-Sleep -Milliseconds 500
+        $fields = $window.FindAll($tree, $edits)
+        $editor = $fields | Where-Object {
+            $_.Current.AutomationId -eq 'id_url' -or $_.Current.Name -match '^URLs:?$'
+        } | Select-Object -First 1
+        if ($editor -and $window.FindFirst($tree, $counter)) {
+            $pattern = $null
+            if ($editor.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
+                $actual = $pattern.Current.Value
+            } else {
+                $actual = $editor.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1)
+            }
+            if (($actual.Trim() -replace "\r","") -ceq ($expected -join "`n")) { break }
+        }
+        if ([DateTime]::UtcNow -gt $deadline) {
+            $fields | ForEach-Object { Write-Host "Edit:" $_.Current.Name $_.Current.AutomationId }
+            throw "Unexpected URL field or count after dragging $basename.txt"
+        }
     } while ($true)
     Write-Host "Imported $basename.txt with $($expected.Count) URLs in the form"
-    [Windows.Forms.SendKeys]::SendWait('{RIGHT}')
+    Save-Screen $screenshot
 }
 
 try {
-    Import-TextFile 'Bookmarks' @($first,$second)
-    Import-TextFile 'News' @($first,$second,$third)
+    Import-TextFile 'Bookmarks' @($first,$second) 'Import'
+    Import-TextFile 'News' @($first,$second,$third) 'Add'
 } finally {
     $explorer.Quit()
 }
-Start-Sleep -Seconds 1
-Save-Screen 'Add'

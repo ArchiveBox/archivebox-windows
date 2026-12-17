@@ -20,6 +20,9 @@ sudo -n tar --no-same-owner -xf /mnt/archivebox/opencode.tar -C "${plugins[0]}"
 echo "dab85b46f4ea4813da5367997f99a60aab64a2118d58ebf552980e792747436c  $ABXPKG_LIB_DIR/bash/opencode/bin/opencode" | sha256sum --check --status
 export PATH="$ABXPKG_LIB_DIR/bash/opencode/bin:$PATH"
 export OPENCODE_ENABLED=true
+# Keep the desktop client on the ASGI worker that owns OpenCode. Other
+# workers must probe the busy agent again on every inbound UI request.
+export WEB_CONCURRENCY=1
 
 # The packaged root is from ArchiveBox Live, but every user initializes an
 # independent index. Never install the public demo accounts or its API key.

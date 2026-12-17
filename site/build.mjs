@@ -12,6 +12,7 @@ const run = process.env.GITHUB_RUN_ID;
 const input = process.env.SCREENSHOTS_DIR || 'screenshots';
 const screens = {
     Snapshots: ['Snapshots', 'Search saved pages and open a snapshot to see its captured files.'],
+    Import: ['Import URLs', 'Drop a text file from Explorer onto Snapshots to review the links.'],
     Add: ['Add URLs', 'Review links, choose what to capture and add tags before starting a crawl.'],
     Search: ['Search Archive', 'Find pages by title, URL or saved text.'],
     Activity: ['Activity', 'Follow the progress of your crawls as ArchiveBox saves each page.'],

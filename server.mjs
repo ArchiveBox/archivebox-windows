@@ -9,6 +9,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { bundledBoot, bundledKernelUrl, createImageFromKwsparse, createKernel,
          directBackend, loadKernelModule, nodeFs, openDisk, policyBackend } from 'unkernel';
 
+import { tailscaleDevice, shareTailnet } from './tailnet.mjs';
+
+let device, unshare;
 const report = event => console.log(JSON.stringify(event));
 const input = createInterface({input: process.stdin});
 const commands = input[Symbol.asyncIterator]();
@@ -51,7 +54,7 @@ const network = policyBackend(directBackend(), ({transport, host}) =>
 
 // Forward complete HTTP streams over vsock. This preserves cookies, redirects,
 // uploads, range requests and long-running responses without a host web proxy.
-const listener = createServer({allowHalfOpen: true, pauseOnConnect: true}, async socket => {
+async function forward(socket) {
     clients.add(socket);
     socket.on('error', () => socket.destroy());
     socket.once('close', () => clients.delete(socket));
@@ -65,9 +68,10 @@ const listener = createServer({allowHalfOpen: true, pauseOnConnect: true}, async
     } catch {
         socket.destroy();
     }
-});
+}
+const listener = createServer({allowHalfOpen:true, pauseOnConnect:true}, forward);
 
-async function boot({directory, username = '', password = ''}) {
+async function boot({directory, username = '', password = '', tailnet = false}) {
     if (!directory || /[\r\n\0]/.test(username + password)) throw Error('Check your administrator details.');
     report({status: 'Loading Linux…'});
     const cpus = Math.min(4, availableParallelism());
@@ -109,17 +113,25 @@ async function boot({directory, username = '', password = ''}) {
     await vm.mount('/home/user/data/archive', nodeFs(join(data, 'archive')));
     await new Promise((resolve, reject) => listener.once('error', reject).listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + listener.address().port;
-    server = await vm.spawn('/bin/bash', ['/mnt/archivebox/setup.sh', origin], {user:'user', pty:false});
+    device = await tailscaleDevice();
+    server = await vm.spawn('/bin/bash', ['/mnt/archivebox/setup.sh', origin, device?.hosts.join(',') || ''], {user:'user', pty:false});
     // Pipes keep setup credentials out of process arguments, shell code and logs.
     const writer = server.stdin.getWriter();
     await writer.write(username + '\n' + password + '\n');
     await writer.close();
+    // Initial migrations and importing existing archives can take longer
+    // than server startup. Do not probe a port until the server launches.
+    const starting = Promise.withResolvers();
     for (const stream of [server.stdout, server.stderr]) {
         const lines = createInterface({input: Readable.fromWeb(stream)});
-        lines.on('line', line => report(line.startsWith('ARCHIVEBOX_STARTUP ')
-            ? {status: line.slice(19)} : {log: line}));
+        lines.on('line', line => {
+            if (line === 'ARCHIVEBOX_SERVER_START') return starting.resolve();
+            report(line.startsWith('ARCHIVEBOX_STARTUP ') ? {status: line.slice(19)} : {log: line});
+        });
     }
     server.ended.then(() => { if (!stopping) stop('ArchiveBox exited. Check the server log.'); });
+    await starting.promise;
+    report({status:'Starting ArchiveBox…'});
     const deadline = Date.now() + 240000;
     while (!stopping && Date.now() < deadline) {
         try {
@@ -127,6 +139,7 @@ async function boot({directory, username = '', password = ''}) {
             if (response.ok && await response.text() === 'OK') {
                 await vm.sync();
                 report({ready: origin});
+                if (tailnet) unshare = shareTailnet(device, forward, report);
                 backupTimer = setInterval(backup, 60000);
                 backup();
                 // Captures continue writing after the Add request completes.
@@ -145,6 +158,7 @@ async function stop(error) {
     clearInterval(syncing);
     clearInterval(backupTimer);
     if (error) report({error});
+    unshare?.();
     listener.close();
     for (const socket of clients) socket.destroy();
     try {
@@ -174,6 +188,15 @@ try {
         starting.catch(error => stop(error.message));
         for await (const command of commands) {
             if (command === 'stop') break;
+            if (command === 'tailnet off') {
+                unshare?.();
+                unshare = undefined;
+                report({tailnet:''});
+            }
+            if (command === 'tailnet on' && backupTimer) {
+                unshare?.();
+                unshare = shareTailnet(device, forward, report);
+            }
             if (command === 'backup' && backupTimer) backup();
         }
     }

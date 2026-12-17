@@ -15,7 +15,7 @@ internal sealed class LocalServer
     public bool Running => process != null;
     public event Action<string,string>? Message;
 
-    public async Task<Uri> Start(string directory, string username, string password)
+    public async Task<Uri> Start(string directory, string username, string password, bool tailnet)
     {
         if (Origin != null) return Origin;
         if (Running) throw new InvalidOperationException("The server is starting.");
@@ -32,7 +32,7 @@ internal sealed class LocalServer
         process = child;
         var ready = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
         reading = Read(child, ready);
-        await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { directory, username, password }));
+        await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { directory, username, password, tailnet }));
         return await ready.Task;
     }
 
@@ -73,6 +73,7 @@ internal sealed class LocalServer
         }
     }
 
+    public void ShareTailnet(bool enabled) => process?.StandardInput.WriteLine(enabled ? "tailnet on" : "tailnet off");
     public void Backup() => process?.StandardInput.WriteLine("backup");
 
     public async Task Stop()

@@ -8,7 +8,7 @@ cd "$HOME/data"
 mountpoint -q archive || { echo "Cannot mount the Windows archive folder" >&2; exit 1; }
 mkdir -p tmp
 export TMP_DIR="$PWD/tmp"
-export BASE_URL="" ALLOWED_HOSTS=127.0.0.1 CSRF_TRUSTED_ORIGINS="$1"
+export BASE_URL="" ALLOWED_HOSTS="127.0.0.1${2:+,$2}" CSRF_TRUSTED_ORIGINS="$1"
 export SERVER_SECURITY_MODE=safe-onedomain-nojsreplay CHROME_PAGE_READY_TIMEOUT_MS=30000
 export SEARCH_BACKEND_ENGINE=ripgrep SEARCH_BACKEND_SONIC_ENABLED=False
 
@@ -49,5 +49,5 @@ if [ ! -f index.sqlite3 ] || [ "$(cat .archivebox_version 2>/dev/null || true)" 
     fi
     printf '%s\n' "$version" > .archivebox_version
 fi
-echo 'ARCHIVEBOX_STARTUP Starting ArchiveBox…'
+echo 'ARCHIVEBOX_SERVER_START'
 exec archivebox server 127.0.0.1:5797

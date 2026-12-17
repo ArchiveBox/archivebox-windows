@@ -20,6 +20,7 @@ internal sealed class Preferences
     public string LocalKey { get; set; } = "";
     public string RemoteKey { get; set; } = "";
     public string OpenOnLaunch { get; set; } = "";
+    public bool Tailnet { get; set; }
     public bool Tray { get; set; } = true;
 
     public static Preferences Load()

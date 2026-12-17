@@ -42,7 +42,11 @@ async function bundle(name, url, expected) {
 
 execFileSync('dotnet',['publish','ArchiveBox.csproj','-c','Release','-r','win-' + architecture,
     '--self-contained','true','-o',out],{stdio:'inherit'});
-await cp('node_modules/unkernel',join(out,'node_modules/unkernel'),{recursive:true});
+// Ship the locked runtime dependencies, including the DNS-SD packet codec.
+const lock = JSON.parse(await readFile('package-lock.json', 'utf8'));
+for (const [path, entry] of Object.entries(lock.packages)) {
+    if (path && !entry.dev) await cp(path, join(out,path), {recursive:true});
+}
 await cp('LICENSE',join(out,'LICENSE'));
 await bundle('node.exe','https://nodejs.org/dist/v26.5.0/win-' + architecture + '/node.exe',nodeHash);
 await bundle('archivebox.erofs',

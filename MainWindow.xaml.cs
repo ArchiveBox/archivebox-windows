@@ -43,6 +43,9 @@ public partial class MainWindow : Window
         BuildNavigation();
         Address.Text = settings.Address;
         BackgroundMode.IsChecked = settings.Tray;
+        Tailnet.IsChecked = settings.Tailnet;
+        if (!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Tailscale", "tailscale.exe")))
+            TailnetPanel.Visibility = Visibility.Collapsed;
         using var key = Registry.CurrentUser.OpenSubKey(StartupKey);
         AutoStart.IsChecked = key?.GetValue("ArchiveBox") != null;
         server.Message += ServerMessage;
@@ -184,6 +187,7 @@ public partial class MainWindow : Window
         Choose.IsEnabled = !server.Running;
         Stop.IsEnabled = server.Running;
         Backup.IsEnabled = server.Origin != null;
+        Pair.IsEnabled = UsingLocal && settings.LocalKey != "";
         Local.Content = NewDisk ? "Set up on this PC" : server.Running ? "Open server" : "Start server";
         Forget.IsEnabled = account != null || settings.OpenOnLaunch != "";
         TitleText.Text = account != null || !NewDisk ? "Connection Settings" : "Welcome to ArchiveBox";
@@ -207,6 +211,11 @@ public partial class MainWindow : Window
     {
         switch (type)
         {
+            case "tailnet":
+                TailnetStatus.Text = text;
+                TailnetActions.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                break;
+            case "tailnetStatus": TailnetStatus.Text = text; break;
             case "status": Status.Text = text; break;
             case "warning": BackupState.Text = text; break;
             case "backup": BackupState.Text = $"Index copy updated at {DateTime.Now:t}"; break;
@@ -216,6 +225,8 @@ public partial class MainWindow : Window
                 Log.ScrollToEnd();
                 return;
             case "exit":
+                TailnetStatus.Text = "";
+                TailnetActions.Visibility = Visibility.Collapsed;
                 if (account?.Origin.IsLoopback == true && settings.OpenOnLaunch == "local") Disconnect();
                 Status.Text = text.Length > 0 ? text : "Server stopped";
                 break;
@@ -246,7 +257,7 @@ public partial class MainWindow : Window
             busy = true;
             Status.Text = "Connecting…";
             UpdateState();
-            if (local) origin = await server.Start(settings.DirectoryPath,username,password);
+            if (local) origin = await server.Start(settings.DirectoryPath,username,password,settings.Tailnet);
             if (token == "") token = await Account.Login(origin!,username,password);
             var next = await Account.Connect(origin!,token);
             if (quitting) return;
@@ -463,6 +474,40 @@ public partial class MainWindow : Window
         Status.Text = "Signed out";
         Disconnect();
     }
+    private void SetTailnet(object sender, RoutedEventArgs e)
+    {
+        settings.Tailnet = Tailnet.IsChecked == true;
+        settings.Save();
+        TailnetStatus.Text = "";
+        TailnetActions.Visibility = Visibility.Collapsed;
+        if (server.Origin != null) server.ShareTailnet(settings.Tailnet);
+    }
+
+    private void CopyTailnet(object sender, RoutedEventArgs e) => Clipboard.SetText(TailnetStatus.Text);
+
+    private void ShowPairingCode(object sender, RoutedEventArgs e)
+    {
+        if (!UsingLocal || settings.LocalKey == "" || !Uri.TryCreate(TailnetStatus.Text, UriKind.Absolute, out var url)) return;
+        // Only a deliberate pairing action reveals the key. Keep the QR in
+        // memory, out of the clipboard, Bonjour, WebView and log files.
+        var key = ArchiveBox.Preferences.Reveal(settings.LocalKey, settings.DirectoryPath);
+        var link = $"archivebox://connect?server={Uri.EscapeDataString(url.AbsoluteUri)}&api_key={Uri.EscapeDataString(key)}";
+        var bytes = QRCoder.PngByteQRCodeHelper.GetQRCode(link, QRCoder.QRCodeGenerator.ECCLevel.M, 7);
+        using var stream = new MemoryStream(bytes);
+        var code = new System.Windows.Media.Imaging.BitmapImage();
+        code.BeginInit();
+        code.StreamSource = stream;
+        code.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+        code.EndInit();
+        var image = new Image {Source=code, Width=360, Height=360};
+        AutomationProperties.SetName(image, "ArchiveBox connection QR code with API key");
+        var dialog = new Window {Owner=this, Title="Connect another device", Content=image,
+            WindowStartupLocation=WindowStartupLocation.CenterOwner, SizeToContent=SizeToContent.WidthAndHeight,
+            ResizeMode=ResizeMode.NoResize};
+        dialog.PreviewKeyDown += (_, keyEvent) => { if (keyEvent.Key == Key.Escape) dialog.Close(); };
+        dialog.ShowDialog();
+    }
+
     private void Export(object sender, RoutedEventArgs e)
     {
         BackupState.Text = "Refreshing index copy…";

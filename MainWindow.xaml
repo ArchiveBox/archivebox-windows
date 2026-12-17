@@ -113,6 +113,16 @@
                                     <Button x:Name="Backup" Content="Refresh index copy" Click="Export" IsEnabled="False" Margin="0,0,8,0"/>
                                     <Button Content="Server log" Click="ToggleLog"/>
                                 </WrapPanel>
+                                <StackPanel x:Name="TailnetPanel" Margin="0,12,0,0">
+                                    <CheckBox x:Name="Tailnet" Click="SetTailnet">
+                                        <TextBlock Text="Allow access from users on my Tailscale network" TextWrapping="Wrap"/>
+                                    </CheckBox>
+                                    <TextBlock x:Name="TailnetStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                    <WrapPanel x:Name="TailnetActions" Visibility="Collapsed" Margin="0,6,0,0">
+                                        <Button Content="Copy address" Click="CopyTailnet" Margin="0,0,8,6"/>
+                                        <Button x:Name="Pair" Content="Show QR code with API key" Click="ShowPairingCode" Margin="0,0,0,6"/>
+                                    </WrapPanel>
+                                </StackPanel>
                                 <TextBox x:Name="Log" IsReadOnly="True" Visibility="Collapsed" Height="180" FontFamily="Consolas" FontSize="12"
                                          Margin="0,10,0,0" AutomationProperties.Name="Server log" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                             </StackPanel>

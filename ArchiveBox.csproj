@@ -10,9 +10,10 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.9.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
     <Resource Include="ArchiveBox.png"/>
-    <Content Include="server.mjs;setup.sh;index.sh;embedded.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="server.mjs;tailnet.mjs;setup.sh;index.sh;embedded.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

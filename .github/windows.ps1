@@ -108,10 +108,19 @@ try {
     $password = [guid]::NewGuid().ToString('N')
     [Windows.Forms.SendKeys]::SendWait($password)
     Invoke-Control 'Submit'
+    $phase = $null
     $deadline = [DateTime]::UtcNow.AddMinutes(5)
     do {
         Start-Sleep -Seconds 3
         $state = (Find-Control 'Connection').Current.Name
+        # Migrations, importing an existing archive and starting the HTTP
+        # server are separate steps. Detect stalls within each one.
+        $current = if ($state -eq 'Connected') { $state } else { (Find-Control 'Status').Current.Name }
+        if ($phase -ne $current) {
+            $phase = $current
+            $deadline = [DateTime]::UtcNow.AddMinutes(5)
+            Write-Host $phase
+        }
         Write-Host $state
         if ($state -eq 'Connected' -and (Test-Path "$folder/index.sqlite3")) { break }
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Local connection failed' }

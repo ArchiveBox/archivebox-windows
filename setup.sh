@@ -13,9 +13,6 @@ export TMP_DIR="$PWD/tmp"
 # display size and leave the archived PNG at the full screenshot resolution.
 export NODE_COMPILE_CACHE="$TMP_DIR/node-compile-cache"
 export CHROME_SCREENCAST_SCALE=0.25
-# The guest has no GPU. Avoid spinning up software GPU workers and decoding
-# autoplay videos while Chrome paints the full-resolution archive screenshot.
-export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--autoplay-policy=user-gesture-required"]'
 export BASE_URL="" ALLOWED_HOSTS="127.0.0.1${2:+,$2}" CSRF_TRUSTED_ORIGINS="$1"
 export SERVER_SECURITY_MODE=safe-onedomain-nojsreplay CHROME_PAGE_READY_TIMEOUT_MS=30000
 export SEARCH_BACKEND_ENGINE=ripgrep SEARCH_BACKEND_SONIC_ENABLED=False
@@ -23,6 +20,17 @@ export SEARCH_BACKEND_ENGINE=ripgrep SEARCH_BACKEND_SONIC_ENABLED=False
 # Restore the desktop agent before Django discovers installed apps. Extract
 # inside the guest to preserve template paths and Linux file permissions.
 plugins=(/venv/lib/python*/site-packages/abx_plugins/plugins)
+# Forcing hundreds of offscreen images through the emulated CPU during
+# navigation can starve the page's deferred scripts. Let Chrome load those
+# images during scrolling and respect reduced motion during capture.
+CHROME_ARGS=$(node -p '
+    const args = require(process.argv[1]).properties.CHROME_ARGS.default;
+    const eager = new Set(["--disable-lazy-loading", "--autoplay-policy=no-user-gesture-required",
+        "--disable-gesture-requirement-for-media-playback"]);
+    JSON.stringify(args.filter(arg => !eager.has(arg)))
+' "${plugins[0]}/chrome/config.json")
+export CHROME_ARGS
+export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
 sudo -n tar --no-same-owner -xf /mnt/archivebox/opencode.tar -C "${plugins[0]}"
 # The version override in the desktop manifest is specific to these bytes.
 echo "dab85b46f4ea4813da5367997f99a60aab64a2118d58ebf552980e792747436c  $ABXPKG_LIB_DIR/bash/opencode/bin/opencode" | sha256sum --check --status

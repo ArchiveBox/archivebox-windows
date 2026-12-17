@@ -1,0 +1,24 @@
+.github/windows.ps1
+  s_cbdca2b452bda0::t_d693ff23c61a1a 96-103
+  s_cbdca2b452bda0::t_688f5d348dbcaa 65-66,68-69,109-110
+MainWindow.xaml.cs
+  s_cbdca2b452bda0::t_688f5d348dbcaa 386-388
+setup.sh
+  s_cbdca2b452bda0::t_688f5d348dbcaa 30-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "39e6ac801512e881a8c838ccfa7d59447fa556a2",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

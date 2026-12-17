@@ -1,0 +1,51 @@
+ArchiveBox.csproj
+  s_7737c174544ab9::t_6ceed957a9eaae 13
+  s_cbdca2b452bda0::t_54cffd7281ea4a 17
+MainWindow.xaml
+  s_7737c174544ab9::t_6ceed957a9eaae 116-125
+server.mjs
+  s_cbdca2b452bda0::t_54cffd7281ea4a 12-14,57,71-72,74,116-117,122-124,127-130,133-134,142,161,191-199
+build.mjs
+  s_cbdca2b452bda0::t_54cffd7281ea4a 45-49
+LocalServer.cs
+  s_7737c174544ab9::t_6ceed957a9eaae 18,35,76
+MainWindow.xaml.cs
+  s_7737c174544ab9::t_6ceed957a9eaae 46-48,190,214-218,228-229,260,477-510
+.github/windows.ps1
+  s_cbdca2b452bda0::t_c0011f6956077c 118
+  s_7737c174544ab9::t_6ceed957a9eaae 111,116-117,119-123
+setup.sh
+  s_cbdca2b452bda0::t_54cffd7281ea4a 11,52
+Account.cs
+  s_7737c174544ab9::t_6ceed957a9eaae 23
+package-lock.json
+  s_cbdca2b452bda0::t_a6b988d7de2808 9,13-49
+package.json
+  s_cbdca2b452bda0::t_d46bee082b77d1 6
+tailnet.mjs
+  s_cbdca2b452bda0::t_a15c3054a15d31 1-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b1b3354feefde78064930d4ff99c002c05dda815",
+  "prompts": {},
+  "sessions": {
+    "s_7737c174544ab9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a282bf-a774-7e61-af5c-4ff12f908162",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

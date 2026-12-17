@@ -2,38 +2,62 @@ name: Publish website
 on:
   workflow_run:
     workflows: [Windows]
-    types: [completed]
+    types: [requested]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      windows_run:
+        description: Windows run ID with verified desktop screenshots
+        type: string
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: pages
-  cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           persist-credentials: false
-      - name: Restore desktop captures from the successful Windows build
+      - name: Publish verified desktop captures while the full crawl continues
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN: ${{ github.event.workflow_run.id }}
+          RUN: ${{ github.event.workflow_run.id || inputs.windows_run }}
         run: |
           if [ -z "$RUN" ]; then
             RUN=$(gh run list -b main -w windows.yml --event push --status success -L 1 --json databaseId --jq '.[0].databaseId')
           fi
+          # Only the main Windows workflow can supply public screenshots.
+          # A failure also uploads diagnostics, so require a successful UI
+          # step and a completed upload before looking at any of its images.
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN")
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .head_repository.full_name == $repo and .head_branch == "main" and
+            .event == "push" and .path == ".github/workflows/windows.yml"
+          ' <<< "$source"
+          while true; do
+            job=$(gh run view "$RUN" --json status,jobs)
+            ui=$(jq -r '.jobs[] | select(.name=="build") | .steps[] | select(.name=="Start ArchiveBox and open Snapshots") | .conclusion' <<< "$job")
+            if [[ "$ui" == success ]] && gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" | jq -e 'any(.artifacts[]; .name=="Screenshots" and .expired==false)' >/dev/null; then
+              break
+            fi
+            if [[ "$(jq -r .status <<< "$job")" == completed || "$ui" == failure ]]; then
+              echo "::error::Windows desktop screenshots were not verified"
+              exit 1
+            fi
+            sleep 15
+          done
           gh run download "$RUN" -n Screenshots -D screenshots
           GITHUB_RUN_ID="$RUN" node site/build.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
   deploy:
+    concurrency: pages
     needs: build
     runs-on: ubuntu-latest
     permissions:

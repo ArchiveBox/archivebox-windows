@@ -23,13 +23,9 @@ const screens = {
     Welcome: ['Welcome', 'Set up a local server or connect to an existing ArchiveBox collection.'],
     Settings: ['Connection Settings', 'Manage your server, open your archive folder and choose when ArchiveBox starts.']
 };
-const reviewed = process.argv.includes('--reviewed')
-    ? (await readFile('site/' + run + '.sha256','utf8')).trim().split('\n').map(line => line.split('  ')[1])
-    : null;
 const captures = [];
 for (const [name, [title, description]] of Object.entries(screens)) {
     const file = name + '.png';
-    if (reviewed && !reviewed.includes(file)) continue;
     const bytes = await readFile(input + '/' + file);
     const width = bytes.readUInt32BE(16);
     const height = bytes.readUInt32BE(20);
@@ -40,8 +36,6 @@ for (const [name, [title, description]] of Object.entries(screens)) {
     captures.push({ file, title, description, width, height, sha256, id:name.toLowerCase() });
 }
 
-if (reviewed && (captures.length !== reviewed.length || !['Snapshots','ForumDL','WACZ'].every(name => reviewed.includes(name + '.png'))))
-    throw Error('Incomplete reviewed gallery');
 await rm('_site', { recursive:true, force:true });
 await mkdir('_site/screenshots', { recursive:true });
 for (const capture of captures) await cp(input + '/' + capture.file, '_site/screenshots/' + capture.file);

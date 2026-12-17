@@ -1,4 +1,4 @@
-param([switch]$CheckCapture)
+param([ValidateSet('Gallery','Capture','Stop')][string]$Stage = 'Gallery')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 $desktop = [Windows.Automation.AutomationElement]::RootElement
@@ -55,35 +55,75 @@ function Show-Page($name) {
     Save-Screen $name
 }
 
-if ($CheckCapture) {
+if ($Stage -eq 'Capture') {
     $process = Get-Process -Name ArchiveBox
     $session = Import-Clixml $credentials
     Remove-Item $credentials
     $origin = $session.UserName
     $headers = @{Authorization="Bearer $($session.GetNetworkCredential().Password)"}
-    # Check both newly captured images as well as the restored gallery. The
-    # snapshot export is written before Chromium has finished its hooks.
+
+    # The Activity view streams Chrome frames. Navigate away once photographed
+    # so replaying the frames doesn't compete with the real guest capture.
+    Invoke-Control 'AddURLs'
+    $last = ''
+    $progress = [Diagnostics.Stopwatch]::StartNew()
     do {
-        $newImages = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File -Filter 'screenshot.png' |
-            Where-Object { $_.Directory.Name -eq 'screenshot' -and $_.Length -gt 0 })
-        $fresh = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=6" -Headers $headers
+        if ($process.HasExited) { throw 'ArchiveBox quit during capture' }
+        $fresh = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=6" -Headers $headers -TimeoutSec 60
         $complete = @($fresh.items | Where-Object { $_.status -eq 'sealed' })
-        Write-Host "$($complete.Count) sealed snapshots and $($newImages.Count) fresh screenshots"
+        $files = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File | Where-Object { $_.Length -gt 0 })
+        $newImages = @($files | Where-Object { $_.Name -eq 'screenshot.png' -and $_.Directory.Name -eq 'screenshot' })
+        # A full crawl is sequential under memory pressure. Only new task
+        # results, changed snapshot state or newly written files count as
+        # progress. A responsive health endpoint alone proves none of these.
+        $states = foreach ($item in ($fresh.items | Sort-Object id)) {
+            "$($item.status)/$($item.num_archiveresults)"
+        }
+        $current = "$($complete.Count) sealed, $($newImages.Count) Chromium images, $($files.Count) files, results: $states"
+        if ($last -ne $current) {
+            Write-Host $current
+            $last = $current
+            $progress.Restart()
+        }
         if ($complete.Count -eq 6) {
             if ($newImages.Count -ne 2) { throw 'Expected two new screenshots from Chromium' }
+            foreach ($image in $newImages) {
+                $png = [Drawing.Bitmap]::new($image.FullName)
+                try {
+                    if (!$png.Width -or !$png.Height) { throw 'Invalid Chromium screenshot' }
+                    Write-Host "Decoded $($png.Width)x$($png.Height) screenshot"
+                } finally { $png.Dispose() }
+                $index = Join-Path $image.Directory.Parent.FullName 'index.jsonl'
+                if (!(Test-Path $index) -or !(Get-Item $index).Length) { throw "Missing $index" }
+            }
             break
         }
+        if ($progress.Elapsed.TotalMinutes -ge 6) { throw "No crawl progress for six minutes. $current" }
         Start-Sleep -Seconds 10
     } while ($true)
+    return
+}
+
+if ($Stage -eq 'Stop') {
+    $process = Get-Process -Name ArchiveBox
+    $vm = Get-Process -Name node | Where-Object { $_.Path -eq "$PWD\dist\win-x64\node.exe" }
+    if (!$vm) { throw 'Expected a running local VM' }
+    # Keep a handle open so .NET can read the exit code after node exits.
+    $null = $vm.Handle
     Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -ArgumentList 'settings' -Wait
-    Invoke-Control 'Stop'
-    $null = $process.WaitForExit(1000)
+    $stop = Find-Control 'Stop'
+    $stop.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    if (!$vm.WaitForExit(60000) -or $vm.ExitCode -ne 0) { throw 'Unclean VM shutdown' }
+    # The Stop button disappears from the automation tree after shutdown.
+    # Check its original handle as well as the process and connection.
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
-    while (!(Find-Control 'Local').Current.IsEnabled -or (Find-Control 'Stop').Current.IsEnabled) {
+    while (!(Find-Control 'Local').Current.IsEnabled -or $stop.Current.IsEnabled) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Server did not stop' }
         Start-Sleep -Seconds 1
     }
     if ((Find-Control 'Connection').Current.Name -ne 'Disconnected') { throw 'Expected a disconnected client' }
+    & "$PWD/dist/win-x64/node.exe" "$PSScriptRoot/verify-index.mjs" "$folder/index.sqlite3"
+    if ($LASTEXITCODE) { throw 'Invalid Windows index backup' }
     return
 }
 
@@ -182,13 +222,13 @@ try {
     Invoke-Control 'Activity'
     $deadline = [DateTime]::UtcNow.AddMinutes(6)
     do {
-        $written = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File -Filter 'index.jsonl' -ErrorAction SilentlyContinue |
+        $written = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Length -gt 0 })
         if ($written.Count -ge 1) { break }
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Missing new Windows snapshot files' }
         Start-Sleep -Seconds 4
     } while ($true)
-    Save-Screen 'Activity'
+    Show-Page 'Activity'
     # Let Actions preserve the desktop captures as soon as they are ready.
     # DPAPI protects the temporary token across steps on this same runner.
     $token = ConvertTo-SecureString $auth.token -AsPlainText -Force

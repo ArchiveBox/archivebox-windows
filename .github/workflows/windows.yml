@@ -2,11 +2,57 @@ name: Windows
 on:
   push:
     branches: [main]
+    paths-ignore: ['site/**', '.github/distribution/**', '.github/workflows/release.yml', '.github/pages/**', '.github/workflows/pages.yml', 'README.md']
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.package.outputs.artifact-digest }}
+      artifact: ${{ steps.package.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.5.0'
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check desktop scripts and compile WPF
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem -File *.js,*.mjs,.github/*.js,.github/*.mjs,site/*.mjs) {
+            node --check $file.FullName
+            if ($LASTEXITCODE) { throw "Invalid script $file" }
+          }
+          foreach ($file in Get-ChildItem .github/*.ps1) {
+            $null = [ScriptBlock]::Create((Get-Content -Raw $file.FullName))
+          }
+          dotnet build ArchiveBox.csproj -c Release -r win-x64 -warnaserror
+      - run: npm ci --ignore-scripts
+      - run: node build.mjs
+      # The desktop job launches the extracted public ZIP, including its
+      # exact runtime and guest. Never package the test-instrumented directory.
+      - uses: actions/upload-artifact@v7
+        id: package
+        with:
+          name: ArchiveBox-Windows-x64
+          path: dist/win-x64/
+          compression-level: 1
+          if-no-files-found: error
+          retention-days: 7
+
   # Capture the public pages concurrently with the exact ArchiveBox release
   # in the guest. Keep every plugin output. Each job exports only its sealed
   # snapshot directory, never the server database or browser profile.
@@ -40,25 +86,23 @@ jobs:
             test -s "$snapshot/readability/content.html"
           done
           tar -cf "$RUNNER_TEMP/${{ strategy.job-index }}.tar" users/*/snapshots
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@v7
         with:
           name: article-${{ strategy.job-index }}
           path: ${{ runner.temp }}/${{ strategy.job-index }}.tar
           retention-days: 1
   build:
-    needs: capture
+    needs: [verify, capture]
     runs-on: windows-latest
-    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      - uses: actions/download-artifact@v8
         with:
-          dotnet-version: '10.0.x'
-      - run: npm ci --ignore-scripts
-      - run: node build.mjs
-      - uses: actions/download-artifact@v5
+          name: ArchiveBox-Windows-x64
+          path: dist/win-x64
+      - uses: actions/download-artifact@v8
         with:
           pattern: article-*
           path: articles
@@ -73,47 +117,52 @@ jobs:
               if ($LASTEXITCODE) { throw "Could not restore $file" }
           }
       - name: Start ArchiveBox and open Snapshots
+        timeout-minutes: 30
         shell: powershell
         run: ./.github/windows.ps1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+      - uses: actions/upload-artifact@v7
         with:
           name: Screenshots
           path: screenshots/
-      - name: Verify both new captures and stop the server
+          if-no-files-found: error
+          retention-days: 90
+      # Bound stalls by actual capture progress in the guest. Gallery setup,
+      # plugin work and shutdown must not consume one another's budget.
+      - name: Verify both fresh captures and decode their screenshots
         shell: powershell
-        run: ./.github/windows.ps1 -CheckCapture
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        run: ./.github/windows.ps1 -Stage Capture
+      - name: Stop the server and check the exported SQLite index
+        timeout-minutes: 3
+        shell: powershell
+        run: ./.github/windows.ps1 -Stage Stop
+      - uses: actions/upload-artifact@v7
+        if: failure()
         with:
-          name: ArchiveBox-Windows-x64
-          path: dist/win-x64/
-          compression-level: 1
+          name: Windows-diagnostics
+          path: screenshots/
           retention-days: 7
-  publish:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    permissions:
-      contents: write
-      actions: read
+
+  package:
+    needs: [verify, build]
     runs-on: ubuntu-latest
-    concurrency: windows-download
     steps:
-      - name: Publish the tested portable ZIP
+      - name: Verify the ZIP tested on the Windows desktop
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          ARTIFACT: ${{ needs.verify.outputs.artifact }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
         run: |
           set -euo pipefail
-          # Keep the artifact's exact bytes, and never serve a slower older run
-          # over a newer build on the stable Windows download URL.
-          if [ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then exit 0; fi
           file=ArchiveBox-Windows-x64.zip
-          id=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[]|select(.name=="ArchiveBox-Windows-x64")|.id')
-          gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$file"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$file"
+          echo "${DIGEST#sha256:}  $file" | sha256sum -c -
           unzip -tq "$file"
-          sha256sum "$file" > "$file.sha256"
-          if ! gh release view windows >/dev/null 2>&1; then
-            gh release create windows --target "$GITHUB_SHA" --prerelease --title "ArchiveBox for Windows" --notes "Extract the ZIP and open ArchiveBox.exe."
-          fi
-          gh release upload windows "$file" "$file.sha256" --clobber
-          gh release edit windows --notes "Extract the ZIP and open ArchiveBox.exe. [Build and screenshots](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)"
+          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs tailnet.mjs embedded.js archivebox.erofs opencode.tar; do
+            unzip -Z1 "$file" "$entry"
+          done
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          persist-credentials: false
+      - name: Confirm gallery instrumentation is absent from the release
+        run: unzip -p ArchiveBox-Windows-x64.zip embedded.js | cmp - source/embedded.js

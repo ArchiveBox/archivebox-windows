@@ -34,6 +34,14 @@ if (window === top && location.hostname === '127.0.0.1') {
             await wait(() => /Pixel art for an incompetent artist/i.test(document.body.innerText));
             sessionStorage.setItem('gallery','ForumDL');
             await ready('Search');
+        } else if (path === '/admin/' && location.hash === '#activity') {
+            // Wait for the actual two-URL crawl to reach the live monitor.
+            await wait(() => {
+                const monitor = document.querySelector('#progress-monitor');
+                return monitor?.offsetWidth && monitor.querySelector('.crawl-header') &&
+                    monitor.innerText.includes('software') && !monitor.innerText.includes('Loading status');
+            });
+            await ready('Activity');
         } else if (path.startsWith('/admin/agent/')) {
             await wait(() => document.getElementById('opencode-agent-welcome-dismiss')?.offsetWidth);
             await ready('Agent');

@@ -4,6 +4,10 @@ on:
     workflows: [Windows]
     types: [requested]
     branches: [main]
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/pages/**', '.github/workflows/pages.yml']
+  pull_request:
   workflow_dispatch:
     inputs:
       windows_run:
@@ -12,41 +16,34 @@ on:
 permissions:
   contents: read
   actions: read
+
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.event_name == 'pull_request' && github.ref || 'main' }}
           persist-credentials: false
-      - name: Publish verified desktop captures while the full crawl continues
+      - uses: astral-sh/setup-uv@v7
+      - name: Build the gallery from verified Windows desktop captures
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id || inputs.windows_run }}
         run: |
+          set -euo pipefail
+          # Website-only updates reuse the latest verified Windows UI job.
+          # A failed screenshot check must never publish diagnostic images.
           if [ -z "$RUN" ]; then
-            RUN=$(gh run list -b main -w windows.yml --event push --status success -L 1 --json databaseId --jq '.[0].databaseId')
+            RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=Screenshots&per_page=100" --jq '[.artifacts[] | select(.expired==false and .workflow_run.head_branch=="main" and .workflow_run.head_repository_id==.workflow_run.repository_id)] | first.workflow_run.id')
           fi
-          # Only the main Windows workflow can supply public screenshots.
-          # A failure also uploads diagnostics, so require a successful UI
-          # step and a completed upload before looking at any of its images.
           [[ "$RUN" =~ ^[0-9]+$ ]]
-          source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN")
-          jq -e --arg repo "$GITHUB_REPOSITORY" '
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" '
             .head_repository.full_name == $repo and .head_branch == "main" and
             .event == "push" and .path == ".github/workflows/windows.yml"
-          ' <<< "$source"
-          # A manually reviewed gallery may use a pinned set of screenshots
-          # captured before a later screen failed. Never use this for CI.
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -f "site/$RUN.sha256" ]]; then
-            gh run download "$RUN" -n Screenshots -D screenshots
-            (cd screenshots && sha256sum -c "../site/$RUN.sha256")
-            GITHUB_RUN_ID="$RUN" node site/build.mjs --reviewed
-            exit 0
-          fi
+          '
           while true; do
             job=$(gh run view "$RUN" --json status,jobs)
             ui=$(jq -r '.jobs[] | select(.name=="build") | .steps[] | select(.name=="Start ArchiveBox and open Snapshots") | .conclusion' <<< "$job")
@@ -61,20 +58,32 @@ jobs:
           done
           gh run download "$RUN" -n Screenshots -D screenshots
           GITHUB_RUN_ID="$RUN" node site/build.mjs
-      - uses: actions/upload-pages-artifact@v3
+      - name: Verify website in Chromium
+        run: |
+          uv run --no-config --no-project --with playwright==1.63.0 playwright install --with-deps chromium
+          uv run --no-config --no-project --with playwright==1.63.0 python .github/pages/verify.py _site --evidence "$RUNNER_TEMP/site-evidence"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: site-verification
+          path: ${{ runner.temp }}/site-evidence
+          retention-days: 14
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
   deploy:
+    if: github.event_name != 'pull_request'
     concurrency: pages
     needs: build
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/configure-pages@v5
-      - uses: actions/deploy-pages@v4
+      - uses: actions/configure-pages@v6
+      - uses: actions/deploy-pages@v5
         id: deployment

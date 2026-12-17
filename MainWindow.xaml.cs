@@ -1,0 +1,492 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Forms = System.Windows.Forms;
+
+namespace ArchiveBox;
+
+public partial class MainWindow : Window
+{
+    private const string Snapshots = "admin/core/snapshot/grid/";
+    private const string Activity = "admin/?activity=1#activity";
+    private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private readonly Preferences settings = ArchiveBox.Preferences.Load();
+    private readonly LocalServer server = new();
+    private readonly Forms.NotifyIcon tray;
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(8) };
+    private Account? account;
+    private WebView2? web;
+    private bool busy, quitting, polling;
+    private string pending = Snapshots;
+    private readonly string script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"embedded.js"));
+    private string ArchiveFolder => Path.Combine(settings.DirectoryPath,"data","archive");
+    private bool NewDisk => !File.Exists(Path.Combine(settings.DirectoryPath,"archivebox.img"));
+    private bool UsingLocal => account != null && account.Origin == server.Origin;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        BuildNavigation();
+        Address.Text = settings.Address;
+        BackgroundMode.IsChecked = settings.Tray;
+        using var key = Registry.CurrentUser.OpenSubKey(StartupKey);
+        AutoStart.IsChecked = key?.GetValue("ArchiveBox") != null;
+        server.Message += ServerMessage;
+        tray = new Forms.NotifyIcon {
+            Text = "ArchiveBox", Visible = true, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
+            ContextMenuStrip = new Forms.ContextMenuStrip()
+        };
+        tray.DoubleClick += (_,_) => ActivateTask("open");
+        foreach (var (text, action) in new[] { ("Open ArchiveBox","open"), ("Add URLs","add"), ("Activity","activity"), ("Connection Settings","settings") })
+            tray.ContextMenuStrip.Items.Add(text, null, (_,_) => ActivateTask(action));
+        tray.ContextMenuStrip.Items.Add("Exit", null, async (_,_) => await Quit());
+        timer.Tick += async (_,_) => await Poll();
+        UpdateState();
+    }
+
+    public async Task Start(string action)
+    {
+        if (action != "open") ActivateTask(action);
+        if (settings.OpenOnLaunch == "local" && !NewDisk && settings.LocalKey != "")
+            await Connect(true);
+        else if (settings.OpenOnLaunch == "remote" && settings.RemoteKey != "")
+            await Connect(false);
+    }
+
+    public void ActivateTask(string task)
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        switch (task)
+        {
+            case "add": Navigate("add/"); break;
+            case "search": Search.Focus(); Search.SelectAll(); break;
+            case "activity": Navigate(Activity); break;
+            case "settings": ShowPreferences(); break;
+        }
+    }
+
+    private void BuildNavigation()
+    {
+        void Section(string text) => Navigation.Children.Add(new TextBlock {
+            Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(12,18,0,5)
+        });
+        void Item(string name, string glyph, string path)
+        {
+            var row = new StackPanel {Orientation = Orientation.Horizontal};
+            row.Children.Add(new TextBlock {Text = glyph, Width = 32, FontSize = 16,
+                FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), VerticalAlignment = VerticalAlignment.Center});
+            row.Children.Add(new TextBlock {Text = name});
+            var button = new Button {Content = row, Tag = path, MinHeight = 38, HorizontalContentAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0,1,0,1), Padding = new Thickness(12,4,4,4), BorderThickness = new Thickness(0), Background = Brushes.Transparent};
+            AutomationProperties.SetName(button, name);
+            button.Click += (_,_) => { if (path.StartsWith("https://")) Launch(new Uri(path)); else Navigate(path); };
+            Navigation.Children.Add(button);
+        }
+        Item("Add URLs","\uE710","add/");
+        Item("AI Agent","\uE945","admin/agent/");
+        Item("Activity","\uE9D9",Activity);
+        Section("Collection");
+        Item("Snapshots","\uECA5",Snapshots);
+        Item("Crawl Jobs","\uE8AB","admin/crawls/crawl/");
+        Item("Scheduled Crawls","\uE787","admin/crawls/crawlschedule/");
+        Item("Archive Results","\uE8A5","admin/core/archiveresult/");
+        Item("Tags","\uE8EC","admin/core/tag/");
+        Item("Domains","\uE774","admin/domains/");
+        Item("Importers","\uE8B5","admin/importers/");
+        Section("Admin");
+        Item("Admin","\uE80F","admin/");
+        Item("Users","\uE716","admin/auth/user/");
+        Item("Personas","\uE77B","admin/personas/persona/");
+        Item("API Keys","\uE8D7","admin/api/apitoken/");
+        Item("Rules Engine","\uE8F1","admin/rules/");
+        Item("Processes","\uE950","admin/machine/process/");
+        Item("Machines","\uE7F4","admin/machine/machine/");
+        Item("Network Interfaces","\uE968","admin/machine/networkinterface/");
+        Item("Binaries","\uE756","admin/machine/binary/");
+        Item("Plugins","\uEA86","admin/environment/plugins/");
+        Item("Workers","\uE90F","admin/environment/workers/");
+        Item("Logs","\uE8A5","admin/environment/logs/");
+        Section("Help");
+        Item("ArchiveBox Docs","\uE736","https://github.com/ArchiveBox/ArchiveBox/wiki");
+        Item("Browser Extension","\uEA86","https://extension.archivebox.io/");
+        Item("GitHub","\uE943","https://github.com/ArchiveBox/archivebox-windows");
+        Item("Bug Reports","\uEBE8","https://github.com/ArchiveBox/archivebox-windows/issues");
+        Item("Forum","\uE8F2","https://zulip.archivebox.io/");
+    }
+
+    private void SelectPage(string? path)
+    {
+        foreach (var b in Navigation.Children.OfType<Button>())
+        {
+            if ((string)b.Tag == path)
+            {
+                b.SetResourceReference(BackgroundProperty, "SubtleFillColorSecondaryBrush");
+                b.SetResourceReference(BorderBrushProperty, "AccentFillColorDefaultBrush");
+                b.BorderThickness = new Thickness(3,0,0,0);
+                b.FontWeight = FontWeights.SemiBold;
+                AutomationProperties.SetItemStatus(b,"Selected");
+            }
+            else
+            {
+                b.Background = Brushes.Transparent;
+                b.BorderThickness = new Thickness(0);
+                b.FontWeight = FontWeights.Normal;
+                AutomationProperties.SetItemStatus(b,"");
+            }
+        }
+    }
+
+    private void UpdateState()
+    {
+        Location.Text = ArchiveFolder;
+        Files.IsEnabled = Directory.Exists(ArchiveFolder);
+        Choose.IsEnabled = !server.Running;
+        Stop.IsEnabled = server.Running;
+        Backup.IsEnabled = server.Origin != null;
+        Local.Content = NewDisk ? "Set up on this PC" : server.Running ? "Open server" : "Start server";
+        Forget.IsEnabled = account != null || settings.OpenOnLaunch != "";
+        TitleText.Text = account != null || !NewDisk ? "Connection Settings" : "Welcome to ArchiveBox";
+        Connection.Text = account == null ? "Disconnected" : account.Username + " · " + (UsingLocal ? "This PC" : account.Origin.Host);
+        Options.IsEnabled = !busy;
+        Busy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        CancelBoot.Visibility = busy && server.Running && server.Origin == null ? Visibility.Visible : Visibility.Collapsed;
+        Refresh.IsEnabled = External.IsEnabled = BrowserHost.IsVisible;
+        Back.IsEnabled = BrowserHost.IsVisible && web?.CoreWebView2?.CanGoBack == true;
+        Forward.IsEnabled = BrowserHost.IsVisible && web?.CoreWebView2?.CanGoForward == true;
+    }
+
+    private void ServerMessage(string type, string text)
+    {
+        switch (type)
+        {
+            case "status": Status.Text = text; break;
+            case "warning": BackupState.Text = text; break;
+            case "backup": BackupState.Text = $"Index copy updated at {DateTime.Now:t}"; break;
+            case "log":
+                if (Log.Text.Length > 50000) Log.Text = Log.Text[^25000..];
+                Log.AppendText(text + Environment.NewLine);
+                Log.ScrollToEnd();
+                return;
+            case "exit":
+                if (account?.Origin.IsLoopback == true && settings.OpenOnLaunch == "local") Disconnect();
+                Status.Text = text.Length > 0 ? text : "Server stopped";
+                break;
+        }
+        UpdateState();
+    }
+
+    private async Task Connect(bool local, bool login = false)
+    {
+        if (busy) return;
+        try
+        {
+            Uri? origin = local ? null : Account.Server(Address.Text);
+            var scope = local ? settings.DirectoryPath : origin!.AbsoluteUri;
+            var saved = local ? settings.LocalKey : scope == settings.Address ? settings.RemoteKey : "";
+            var token = local ? "" : KeyBox.Password.Trim();
+            var username = "";
+            var password = "";
+            if (login || (token == "" && saved == ""))
+            {
+                var dialog = new Login(this, local && NewDisk, local ? "this PC" : origin!.Authority);
+                if (dialog.ShowDialog() != true) return;
+                username = dialog.Username.Text.Trim();
+                password = dialog.Password.Password;
+                dialog.Password.Clear();
+            }
+            else if (token == "") token = ArchiveBox.Preferences.Reveal(saved, scope);
+            busy = true;
+            Status.Text = "Connecting…";
+            UpdateState();
+            if (local) origin = await server.Start(settings.DirectoryPath,username,password);
+            if (token == "") token = await Account.Login(origin!,username,password);
+            var next = await Account.Connect(origin!,token);
+            if (quitting) return;
+            Disconnect();
+            await CreateBrowser(next);
+            account = next;
+            var secret = ArchiveBox.Preferences.Protect(token, scope);
+            if (local) settings.LocalKey = secret;
+            else
+            {
+                settings.RemoteKey = secret;
+                Address.Text = settings.Address = scope;
+                KeyBox.Clear();
+            }
+            settings.OpenOnLaunch = local ? "local" : "remote";
+            settings.Save();
+            Status.Text = "Connected to " + origin!.Authority;
+            Navigate(pending);
+            pending = Snapshots;
+            timer.Start();
+            _ = Poll();
+        }
+        catch (Exception ex)
+        {
+            if (ex is InvalidOperationException && ex.Message == "Check your API key.")
+            {
+                if (local) settings.LocalKey = ""; else settings.RemoteKey = "";
+                settings.Save();
+            }
+            ShowPreferences();
+            Status.Text = ex.Message;
+        }
+        finally { busy = false; UpdateState(); }
+    }
+
+    private async Task CreateBrowser(Account session)
+    {
+        // InPrivate partitions are unique per connection. Reusing history or
+        // cookies across two local loopback ports would mix administrator sessions.
+        var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(ArchiveBox.Preferences.Root, "WebView2"));
+        var options = environment.CreateCoreWebView2ControllerOptions();
+        options.IsInPrivateModeEnabled = true;
+        options.ProfileName = "ArchiveBox" + Guid.NewGuid().ToString("N");
+        web = new WebView2();
+        BrowserHost.Child = web;
+        await web.EnsureCoreWebView2Async(environment, options);
+        var core = web.CoreWebView2;
+        core.Settings.AreHostObjectsAllowed = false;
+        core.Settings.IsWebMessageEnabled = false;
+        core.Settings.UserAgent += " ArchiveBoxNative/Windows";
+        var manager = core.CookieManager;
+        var cookie = manager.CreateCookie(session.Name, session.Value, session.Admin.Host, "/");
+        cookie.IsHttpOnly = true;
+        cookie.IsSecure = session.Secure;
+        cookie.SameSite = CoreWebView2CookieSameSiteKind.Lax;
+        manager.AddOrUpdateCookie(cookie);
+        bool Internal(Uri uri) => uri.UserInfo == "" &&
+            (uri.GetLeftPart(UriPartial.Authority) == session.Admin.GetLeftPart(UriPartial.Authority) ||
+             uri.GetLeftPart(UriPartial.Authority) == session.Origin.GetLeftPart(UriPartial.Authority));
+        core.NavigationStarting += (_,e) => {
+            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) { e.Cancel = true; return; }
+            if (Internal(uri)) return;
+            e.Cancel = true;
+            if (e.IsUserInitiated) Launch(uri);
+        };
+        core.NewWindowRequested += (_,e) => {
+            e.Handled = true;
+            if (!e.IsUserInitiated || !Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) return;
+            if (Internal(uri)) core.Navigate(uri.AbsoluteUri); else Launch(uri);
+        };
+        core.HistoryChanged += (_,_) => UpdateState();
+        core.DOMContentLoaded += async (_,_) => {
+            if (web?.CoreWebView2 != core || !Internal(new Uri(core.Source))) return;
+            try { await core.ExecuteScriptAsync(script); }
+            catch (InvalidOperationException) when (web?.CoreWebView2 != core) { }
+        };
+        core.NavigationCompleted += (_,e) => {
+            if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && web?.CoreWebView2 == core)
+            {
+                ShowPreferences();
+                Status.Text = "Could not load this page. " + e.WebErrorStatus;
+            }
+        };
+    }
+
+    private async Task Poll()
+    {
+        if (polling || account is not { } current) return;
+        polling = true;
+        try
+        {
+            var data = await current.Progress();
+            if (account != current) return;
+            var active = data.GetProperty("crawls_active").GetInt32();
+            Summary.Text = $"{active:N0} active crawls";
+            if (data.TryGetProperty("collection",out var counts) && counts.ValueKind == System.Text.Json.JsonValueKind.Object)
+                Summary.Text += $"  ·  {counts.GetProperty("snapshots").GetInt32():N0} snapshots";
+            UpdateState();
+        }
+        catch (Exception) { if (account == current) Connection.Text = "Unable to reach server"; }
+        finally { polling = false; }
+    }
+
+    private void Navigate(string path)
+    {
+        if (account == null || web?.CoreWebView2 == null)
+        {
+            pending = path;
+            ShowPreferences();
+            if (!busy) Status.Text = "Connect to your archive to continue.";
+            return;
+        }
+        Preferences.Visibility = Visibility.Collapsed;
+        BrowserHost.Visibility = Visibility.Visible;
+        SelectPage(path.StartsWith("add/") ? "add/" : path);
+        web.CoreWebView2.Navigate(new Uri(account.Admin,path).AbsoluteUri);
+        UpdateState();
+    }
+
+    private void ShowPreferences()
+    {
+        BrowserHost.Visibility = Visibility.Collapsed;
+        Preferences.Visibility = Visibility.Visible;
+        Preferences.ScrollToTop();
+        SelectPage(null);
+        UpdateState();
+    }
+
+    private void Disconnect()
+    {
+        timer.Stop();
+        account = null;
+        var previous = web;
+        web = null;
+        BrowserHost.Child = null;
+        previous?.Dispose();
+        Summary.Text = "";
+        ShowPreferences();
+    }
+
+    private async void StartLocal(object sender, RoutedEventArgs e)
+    {
+        if (UsingLocal) Navigate(Snapshots); else await Connect(true);
+    }
+    private async void ConnectRemote(object sender, RoutedEventArgs e) => await Connect(false);
+    private async void RemoteLogin(object sender, RoutedEventArgs e) => await Connect(false, true);
+    private async void StopLocal(object sender, RoutedEventArgs e)
+    {
+        busy = true;
+        if (UsingLocal) Disconnect();
+        if (settings.OpenOnLaunch == "local") settings.OpenOnLaunch = "";
+        settings.Save();
+        Status.Text = "Stopping ArchiveBox…";
+        UpdateState();
+        await server.Stop();
+        busy = false;
+        UpdateState();
+    }
+    private void SignOut(object sender, RoutedEventArgs e)
+    {
+        if (settings.OpenOnLaunch == "local") settings.LocalKey = "";
+        else settings.RemoteKey = "";
+        settings.OpenOnLaunch = "";
+        settings.Save();
+        KeyBox.Clear();
+        Status.Text = "Signed out";
+        Disconnect();
+    }
+    private void Export(object sender, RoutedEventArgs e)
+    {
+        BackupState.Text = "Refreshing index copy…";
+        server.Backup();
+    }
+    private void ToggleLog(object sender, RoutedEventArgs e)
+    {
+        Log.Visibility = Log.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+        if (Log.IsVisible) { Log.Focus(); Log.ScrollToEnd(); }
+    }
+    private void PickFolder(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFolderDialog {Title = "Choose an ArchiveBox server folder"};
+        if (picker.ShowDialog() != true || picker.FolderName == settings.DirectoryPath) return;
+        if (Directory.EnumerateFileSystemEntries(picker.FolderName).Any() && !File.Exists(Path.Combine(picker.FolderName,"archivebox.img")))
+        {
+            Status.Text = "Choose an empty folder or a folder with an ArchiveBox VM.";
+            return;
+        }
+        settings.DirectoryPath = picker.FolderName;
+        settings.LocalKey = "";
+        if (settings.OpenOnLaunch == "local") settings.OpenOnLaunch = "";
+        settings.Save();
+        UpdateState();
+    }
+    private void ShowFiles(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo(ArchiveFolder) {UseShellExecute=true});
+    private void SaveOptions(object sender, RoutedEventArgs e) { settings.Tray = BackgroundMode.IsChecked == true; settings.Save(); }
+    private void SetStartup(object sender, RoutedEventArgs e)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(StartupKey);
+        if (AutoStart.IsChecked == true) key.SetValue("ArchiveBox", $"\"{Environment.ProcessPath}\"");
+        else key.DeleteValue("ArchiveBox",false);
+    }
+    private static void Launch(Uri uri)
+    {
+        if (uri.Scheme is "https" or "http" && uri.Host != "" && uri.UserInfo == "")
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});
+    }
+    private void OpenPage(object sender, RoutedEventArgs e) { if (web?.Source != null) Launch(web.Source); }
+    private void Settings(object sender, RoutedEventArgs e) => ShowPreferences();
+    private void Toggle(object sender, RoutedEventArgs e) => Rail.Visibility = Rail.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+    private void GoBack(object sender, RoutedEventArgs e) { if (Back.IsEnabled) web!.GoBack(); }
+    private void GoForward(object sender, RoutedEventArgs e) { if (Forward.IsEnabled) web!.GoForward(); }
+    private void Reload(object sender, RoutedEventArgs e) { if (Refresh.IsEnabled) web!.Reload(); }
+    private void SearchKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        Navigate("admin/core/snapshot/?q=" + Uri.EscapeDataString(Search.Text.Trim()));
+        e.Handled = true;
+    }
+    private void AddLinks(string text)
+    {
+        var links = text.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)
+            .Where(s => Uri.TryCreate(s,UriKind.Absolute,out var uri) && uri.Scheme is "https" or "http");
+        var urls = string.Join("\n",links);
+        if (urls.Length == 0) { MessageBox.Show(this,"Copy an HTTP or HTTPS link first.","Add URLs"); return; }
+        Navigate("add/?url=" + Uri.EscapeDataString(urls));
+    }
+    private void PasteLinks(object sender, RoutedEventArgs e)
+    {
+        try { AddLinks(Clipboard.GetText()); }
+        catch (System.Runtime.InteropServices.COMException ex) { Status.Text = ex.Message; }
+    }
+    private void DragLink(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.UnicodeText)) return;
+        e.Effects = DragDropEffects.Copy;
+        e.Handled = true;
+    }
+    private void DropLink(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.UnicodeText) is string text) AddLinks(text);
+    }
+    private void Shortcut(object sender, KeyEventArgs e)
+    {
+        switch (Keyboard.Modifiers, e.Key == Key.System ? e.SystemKey : e.Key)
+        {
+            case (ModifierKeys.Control, Key.K): ActivateTask("search"); break;
+            case (ModifierKeys.Control, Key.N): Navigate("add/"); break;
+            case (ModifierKeys.Control, Key.M): Toggle(sender,e); break;
+            case (ModifierKeys.Control, Key.OemComma): ShowPreferences(); break;
+            case (ModifierKeys.Control | ModifierKeys.Shift, Key.V): PasteLinks(sender,e); break;
+            case (ModifierKeys.Alt, Key.Left): GoBack(sender,e); break;
+            case (ModifierKeys.Alt, Key.Right): GoForward(sender,e); break;
+            case (ModifierKeys.None, Key.F5): Reload(sender,e); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    private async void ClosingWindow(object? sender, CancelEventArgs e)
+    {
+        if (quitting && !server.Running) return;
+        e.Cancel = true;
+        if (settings.Tray) Hide(); else await Quit();
+    }
+    private async Task Quit()
+    {
+        if (quitting) return;
+        quitting = true;
+        tray.Visible = false;
+        tray.Dispose();
+        Hide();
+        await server.Stop();
+        Application.Current.Shutdown();
+    }
+}

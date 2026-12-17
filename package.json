@@ -1,0 +1,8 @@
+{
+  "name": "archivebox-windows",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "unkernel": "0.3.0-261202-b033dc7"
+  }
+}

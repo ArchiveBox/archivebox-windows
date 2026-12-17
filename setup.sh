@@ -1,0 +1,31 @@
+#!/bin/bash
+set -eu
+# Unkernel can recover from a damaged data disk by booting into RAM. Never
+# start a collection there, since it would disappear when the window closes.
+grep -qx 'upper=data' /run/kw-base || { echo "Cannot mount the ArchiveBox data disk" >&2; exit 1; }
+source /opt/archivebox/env.sh
+cd "$HOME/data"
+mountpoint -q archive || { echo "Cannot mount the Windows archive folder" >&2; exit 1; }
+mkdir -p tmp
+export TMP_DIR="$PWD/tmp"
+export BASE_URL="" ALLOWED_HOSTS=127.0.0.1 CSRF_TRUSTED_ORIGINS="$1"
+export SERVER_SECURITY_MODE=safe-onedomain-nojsreplay CHROME_PAGE_READY_TIMEOUT_MS=30000
+export SEARCH_BACKEND_ENGINE=ripgrep SEARCH_BACKEND_SONIC_ENABLED=False
+
+# The packaged root is from ArchiveBox Live, but every user initializes an
+# independent index. Never install the public demo accounts or its API key.
+version=$(cat /opt/archivebox/version)
+if [ ! -f index.sqlite3 ] || [ "$(cat .archivebox_version 2>/dev/null || true)" != "$version" ]; then
+    echo 'ARCHIVEBOX_STARTUP Preparing your collection…'
+    IFS= read -r username
+    IFS= read -r password
+    if [ ! -e index.sqlite3 ] && [ -z "$password" ]; then
+        echo "Create an administrator for this collection." >&2
+        exit 1
+    fi
+    ADMIN_USERNAME="$username" ADMIN_PASSWORD="$password" archivebox init
+    unset username password
+    printf '%s\n' "$version" > .archivebox_version
+fi
+echo 'ARCHIVEBOX_STARTUP Starting ArchiveBox…'
+exec archivebox server 127.0.0.1:5797

@@ -1,0 +1,37 @@
+// Reuse the server's native-app CSS and live monitor. Keep the original
+// form elements, listeners, pollers and CSRF token in the main document.
+(() => {
+    const root = document.documentElement;
+    root.classList.add('archivebox-native-app', 'archivebox-native-mobile');
+    const monitor = document.getElementById('progress-monitor');
+    if (location.pathname === '/admin/' && location.hash === '#activity' && monitor) {
+        root.classList.add('archivebox-native-activity');
+        document.querySelectorAll('body style').forEach(style => document.head.append(style));
+        const csrf = document.querySelector('input[name="csrfmiddlewaretoken"]');
+        if (monitor.classList.contains('collapsed')) document.getElementById('progress-collapse')?.click();
+        document.body.replaceChildren(monitor);
+        if (csrf) document.body.append(csrf);
+        return;
+    }
+    const header = document.querySelector('#header');
+    if (header?.querySelector('#branding img')) {
+        let crumbs = document.querySelector('.breadcrumbs');
+        if (!crumbs) {
+            crumbs = document.createElement('nav');
+            crumbs.className = 'breadcrumbs';
+            crumbs.textContent = document.querySelector('#content h1')?.textContent.trim() || document.title.split('|')[0].trim();
+        }
+        crumbs.setAttribute('aria-label', 'Breadcrumbs');
+        header.append(crumbs);
+        header.classList.add('archivebox-app-header');
+    }
+    const agent = document.querySelector('body.opencode-agent #content-main');
+    if (agent) {
+        const fit = () => {
+            agent.style.minHeight = '0';
+            agent.style.height = Math.max(0, innerHeight - agent.getBoundingClientRect().top) + 'px';
+        };
+        fit();
+        window.addEventListener('resize', fit);
+    }
+})();

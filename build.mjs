@@ -1,0 +1,52 @@
+// npm ci && node build.mjs [x64|arm64]
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { cp, mkdir, rename, rm } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
+import { join } from 'node:path';
+
+const architecture = process.argv[2] ?? 'x64';
+const nodeHash = {
+    x64: '119d6fa70e6ae1b15b90688ab6bcc8e3a2819acea021af196895cab1843645af',
+    arm64: '4d817169241b9b37ec5b88617dcfed6a8f8f8640c57eaf15b54c3b8b118e9be4'
+}[architecture];
+if (!nodeHash) throw Error('Choose x64 or arm64.');
+const out = join('dist', 'win-' + architecture);
+await mkdir(out, {recursive:true});
+async function hash(file) {
+    const digest = createHash('sha256');
+    for await (const chunk of createReadStream(file)) digest.update(chunk);
+    return digest.digest('hex');
+}
+
+async function bundle(name, url, expected) {
+    const path = join(out, name);
+    if (existsSync(path) && await hash(path) === expected) return;
+    const temp = path + '.partial';
+    // A release is self-contained. The desktop runtime never resolves a
+    // changing image tag or downloads code from a hosted VM or CDN.
+    if (existsSync(name)) await cp(name,temp,{dereference:true});
+    else {
+        console.log('Bundling', name);
+        const response = await fetch(url);
+        if (!response.ok) throw Error(url + ' HTTP ' + response.status);
+        await pipeline(response.body,createWriteStream(temp));
+    }
+    if (await hash(temp) !== expected) {
+        await rm(temp);
+        throw Error('SHA-256 mismatch: ' + name);
+    }
+    await rename(temp,path);
+}
+
+execFileSync('dotnet',['publish','ArchiveBox.csproj','-c','Release','-r','win-' + architecture,
+    '--self-contained','true','-o',out],{stdio:'inherit'});
+await cp('node_modules/unkernel',join(out,'node_modules/unkernel'),{recursive:true});
+await cp('LICENSE',join(out,'LICENSE'));
+await bundle('node.exe','https://nodejs.org/dist/v26.5.0/win-' + architecture + '/node.exe',nodeHash);
+await bundle('archivebox.erofs',
+    'https://vm.archivebox.io/runtime/artifacts/0.9.80rc5-7ce384f4769b/archivebox.erofs',
+    'c43b6cc2e79bf0c42de968040672c389170bb4f60a3f28e68e8550134eb991e8');
+await bundle('NODE-LICENSE.txt','https://raw.githubusercontent.com/nodejs/node/v26.5.0/LICENSE',
+    '148eacf7863ef4329224a29398623077200a27194aa075569faf4a0a85566ca5');

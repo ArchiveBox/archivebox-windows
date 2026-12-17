@@ -1,0 +1,105 @@
+<Window x:Class="ArchiveBox.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="ArchiveBox" Width="1240" Height="820"
+        MinWidth="660" MinHeight="530" FontSize="14" WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True" PreviewKeyDown="Shortcut" Closing="ClosingWindow"
+        AllowDrop="True" PreviewDragOver="DragLink" Drop="DropLink">
+    <DockPanel>
+        <Grid DockPanel.Dock="Top" Margin="10,6,12,8">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource Icon}" ToolTip="Toggle navigation (Ctrl+M)" Content="&#xE700;" Click="Toggle"/>
+                <Button x:Name="Back" Style="{StaticResource Icon}" ToolTip="Back (Alt+Left)" Content="&#xE72B;" Click="GoBack" IsEnabled="False"/>
+                <Button x:Name="Forward" Style="{StaticResource Icon}" ToolTip="Forward (Alt+Right)" Content="&#xE72A;" Click="GoForward" IsEnabled="False"/>
+                <Button x:Name="Refresh" Style="{StaticResource Icon}" ToolTip="Refresh (F5)" Content="&#xE72C;" Click="Reload" IsEnabled="False"/>
+            </StackPanel>
+            <TextBox x:Name="Search" Margin="170,0,92,0" HorizontalAlignment="Stretch" MaxWidth="540"
+                     AutomationProperties.Name="Search Archive" AutomationProperties.AcceleratorKey="Ctrl+K"
+                     ToolTip="Search Archive (Ctrl+K)" KeyDown="SearchKey" VerticalContentAlignment="Center" Padding="34,4,8,4"/>
+            <Grid Margin="170,0,92,0" MaxWidth="540" IsHitTestVisible="False">
+                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE721;"/>
+                <TextBlock Margin="36,0,0,0" VerticalAlignment="Center" Text="Search Archive" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                    <TextBlock.Style><Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding Text,ElementName=Search}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                    </Style></TextBlock.Style>
+                </TextBlock>
+            </Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource Icon}" ToolTip="Paste URLs from clipboard (Ctrl+Shift+V)" Content="&#xE77F;" Click="PasteLinks"/>
+                <Button Style="{StaticResource Icon}" ToolTip="Open in browser" Content="&#xE8A7;" x:Name="External" Click="OpenPage" IsEnabled="False"/>
+            </StackPanel>
+        </Grid>
+        <DockPanel x:Name="Rail" DockPanel.Dock="Left" Width="238" Margin="10,0,12,10">
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <Separator/>
+                <TextBlock x:Name="Summary" FontSize="12" Margin="10,6" TextWrapping="Wrap"/>
+                <Button HorizontalContentAlignment="Left" Padding="10,8" Click="Settings" ToolTip="Connection Settings (Ctrl+,)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE713;" FontSize="17" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <StackPanel>
+                            <TextBlock Text="Connection Settings" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="Connection" Text="Disconnected" FontSize="12" MaxWidth="155" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <StackPanel x:Name="Navigation" AutomationProperties.Name="Navigation"/>
+            </ScrollViewer>
+        </DockPanel>
+        <Grid>
+            <Border x:Name="BrowserHost" Visibility="Collapsed" Margin="0,0,8,8"/>
+            <ScrollViewer x:Name="Preferences" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource LayerFillColorDefaultBrush}">
+                <StackPanel Margin="26,24,26,34" MaxWidth="660">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+                        <Image Source="ArchiveBox.png" Width="48" Height="48" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="TitleText" Text="Welcome to ArchiveBox" FontSize="25" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1"/>
+                            <TextBlock Text="Save websites and revisit them anytime." TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <ProgressBar x:Name="Busy" Height="4" Margin="0,0,0,10" Visibility="Collapsed" IsIndeterminate="True" AutomationProperties.Name="Connecting"/>
+                    <StackPanel x:Name="Options">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Heading}" Text="Run Server Locally"/>
+                                <TextBlock Text="Keep your archive on this PC. ArchiveBox runs in a private Linux virtual machine." Margin="0,5,0,12" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="Location" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <WrapPanel>
+                                    <Button x:Name="Local" Style="{DynamicResource AccentButtonStyle}" Content="Set up on this PC" Click="StartLocal" Margin="0,0,8,6"/>
+                                    <Button x:Name="Choose" Content="Choose folder" Click="PickFolder" Margin="0,0,8,6"/>
+                                    <Button x:Name="Stop" Content="Stop server" Click="StopLocal" IsEnabled="False" Margin="0,0,8,6"/>
+                                    <Button x:Name="Files" Content="Open archive folder" Click="ShowFiles" Margin="0,0,8,6"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="BackupState" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" FontSize="12" Margin="0,6"/>
+                                <WrapPanel>
+                                    <Button x:Name="Backup" Content="Refresh index copy" Click="Export" IsEnabled="False" Margin="0,0,8,0"/>
+                                    <Button Content="Server log" Click="ToggleLog"/>
+                                </WrapPanel>
+                                <TextBox x:Name="Log" IsReadOnly="True" Visibility="Collapsed" Height="180" FontFamily="Consolas" FontSize="12"
+                                         Margin="0,10,0,0" AutomationProperties.Name="Server log" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Heading}" Text="Connect to existing server"/>
+                                <Label Content="_Server address" Target="{Binding ElementName=Address}" Padding="0,12,0,4"/>
+                                <TextBox x:Name="Address" AutomationProperties.Name="Server address"/>
+                                <Label Content="API _key" Target="{Binding ElementName=KeyBox}" Padding="0,12,0,4"/>
+                                <PasswordBox x:Name="KeyBox" AutomationProperties.Name="API key"/>
+                                <WrapPanel Margin="0,15,0,0">
+                                    <Button Content="Connect" Click="ConnectRemote" Margin="0,0,8,0"/>
+                                    <Button Content="Get Key" Click="RemoteLogin" Margin="0,0,8,0"/>
+                                    <Button x:Name="Forget" Content="Sign out" Click="SignOut"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <CheckBox x:Name="BackgroundMode" Content="Keep ArchiveBox in the system tray when I close the window" Click="SaveOptions" IsChecked="True"/>
+                        <CheckBox x:Name="AutoStart" Content="Start ArchiveBox when I sign in to Windows" Click="SetStartup"/>
+                    </StackPanel>
+                    <Button x:Name="CancelBoot" Content="Cancel" Click="StopLocal" Visibility="Collapsed" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</Window>

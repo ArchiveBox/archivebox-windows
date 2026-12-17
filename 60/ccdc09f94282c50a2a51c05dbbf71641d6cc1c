@@ -1,0 +1,54 @@
+site/style.css
+  s_cbdca2b452bda0::t_0db739c41f03be 16-53
+  s_8e36546bbe8b4a::t_d11f475712b473 1-15,54-60
+site/base/chrome.css
+  s_cbdca2b452bda0::t_1184ce33c05ebd 1-158
+site/base/chrome.js
+  s_cbdca2b452bda0::t_1184ce33c05ebd 1-28
+site/base/header.html
+  s_cbdca2b452bda0::t_1184ce33c05ebd 1-25
+README.md
+  s_cbdca2b452bda0::t_6e3a9ffdb8aea9 1-26
+.github/workflows/windows.yml
+  s_cbdca2b452bda0::t_b03a95cd4108ab 32-48,50-59
+  s_cbdca2b452bda0::t_f5b00502d8c16e 49
+.github/workflows/pages.yml
+  s_cbdca2b452bda0::t_b03a95cd4108ab 1-48
+site/base/footer-end.html
+  s_cbdca2b452bda0::t_1184ce33c05ebd 1-12
+site/base/footer-start.html
+  s_cbdca2b452bda0::t_1184ce33c05ebd 1-13
+site/base/marquee.js
+  s_cbdca2b452bda0::t_1184ce33c05ebd 1-44
+site/base/marquee.css
+  s_cbdca2b452bda0::t_1184ce33c05ebd 1-11
+site/build.mjs
+  s_cbdca2b452bda0::t_307bb5919065bd 9-96
+  s_cbdca2b452bda0::t_87cbbede740359 1-8,97-160
+embedded.js
+  s_8e36546bbe8b4a::t_1bfdc4dfe84fa2 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "60ccdc09f94282c50a2a51c05dbbf71641d6cc1c",
+  "prompts": {},
+  "sessions": {
+    "s_8e36546bbe8b4a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272eb-850c-7f13-a6c4-6ee8531c7ac4",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

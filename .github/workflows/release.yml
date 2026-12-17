@@ -102,6 +102,14 @@ jobs:
         shell: powershell
         run: |
           New-Item -ItemType Directory -Path listing | Out-Null
+          # The first MSIX submission uses Partner Center's Properties form.
+          # Keep its public links alongside the verified listing images.
+          @(
+            'Website https://windows.archivebox.io/'
+            'Support https://github.com/ArchiveBox/archivebox-windows/issues'
+            'Privacy policy https://github.com/ArchiveBox/archivebox-browser-extension/blob/main/PRIVACY.md'
+          ) | Set-Content listing/Links.txt -Encoding UTF8
+          Get-Content listing/Links.txt | ForEach-Object { "- $_" } | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           Add-Type -AssemblyName System.Drawing
           foreach ($name in 'Snapshots','Search','ForumDL','WACZ','Outputs','Import','Add','Activity','Settings') {
             $file = Get-Item "screenshots/$name.png"

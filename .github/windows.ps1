@@ -235,6 +235,8 @@ try {
     Show-Page 'Outputs'
     Invoke-Control 'AIAgent'
     Show-Page 'Agent'
+    # Leave the agent's live session before launching the local browser.
+    Invoke-Control 'AddURLs'
 
     # Verify a new crawl writes directly through to Explorer, with the same
     # unfiltered plugin selection as the app's Add URLs page.
@@ -254,9 +256,20 @@ try {
         $setup = @(Get-ChildItem "$root/archivist/crawls" -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Length -gt 0 })
         if ($setup.Count -gt $setupFiles) {
+            $recent = $setup | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+            Write-Host $recent.Directory.Name $recent.Name
             $setupFiles = $setup.Count
             Write-Host "Crawl setup wrote $setupFiles files"
             $deadline = [DateTime]::UtcNow.AddMinutes(6)
+        }
+        foreach ($index in Get-ChildItem "$root/archivist/crawls/*/*/*/index.jsonl" -ErrorAction SilentlyContinue) {
+            foreach ($record in [IO.File]::ReadLines($index.FullName)) {
+                if ($record -notmatch '"status":\s*"failed"') { continue }
+                $hook = $record | ConvertFrom-Json
+                if ($hook.type -eq 'Process' -and $hook.plugin -eq 'chrome' -and $hook.status -eq 'failed') {
+                    throw "Chromium setup failed: $($hook.hook_name) $($hook.stderr)"
+                }
+            }
         }
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Missing new Windows snapshot files' }
         Start-Sleep -Seconds 4

@@ -110,8 +110,11 @@ jobs:
             tar -xf $file.FullName -C $folder
             if ($LASTEXITCODE) { throw "Could not restore $file" }
           }
-          # A maximized app keeps unrelated runner icons out of the listing.
-          $PSDefaultParameterValues['Start-Process:WindowStyle'] = 'Maximized'
+          # Only the first process is the app. Explorer must open normally so
+          # its file list and the WebView2 drop target can both be reached.
+          $PSDefaultParameterValues['Start-Process:WindowStyle'] = {
+            if (Get-Process ArchiveBox -ErrorAction SilentlyContinue) { 'Normal' } else { 'Maximized' }
+          }
           ./.github/windows.ps1
           New-Item -ItemType Directory -Path listing | Out-Null
           Add-Type -AssemblyName System.Drawing
@@ -131,6 +134,13 @@ jobs:
           path: listing/
           if-no-files-found: error
           retention-days: 90
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: failure()
+        with:
+          name: Store-diagnostics
+          path: screenshots/Failure.png
+          retention-days: 7
 
   msix:
     needs: source

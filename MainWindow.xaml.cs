@@ -25,7 +25,7 @@ public partial class MainWindow : Window
     private readonly Preferences settings = ArchiveBox.Preferences.Load();
     private readonly LocalServer server = new();
     private readonly Forms.NotifyIcon tray;
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(8) };
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private Account? account;
     private WebView2? web;
     private bool busy, quitting, polling;
@@ -55,8 +55,32 @@ public partial class MainWindow : Window
             tray.ContextMenuStrip.Items.Add(text, null, (_,_) => ActivateTask(action));
         tray.ContextMenuStrip.Items.Add("Exit", null, async (_,_) => await Quit());
         timer.Tick += async (_,_) => await Poll();
+        SelectMode(settings.OpenOnLaunch != "remote");
         UpdateState();
     }
+
+    private void SelectMode(bool local)
+    {
+        LocalChoice.IsChecked = local;
+        RemoteChoice.IsChecked = !local;
+        LocalCard.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
+        RemoteCard.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void SelectServer(object sender, RoutedEventArgs e)
+    {
+        SelectMode(sender == LocalChoice);
+        Status.Text = "";
+    }
+    private void CopyAddress(object sender, RoutedEventArgs e)
+    {
+        if (account != null) Clipboard.SetText(account.Origin.AbsoluteUri);
+    }
+    private void OpenAddress(object sender, RoutedEventArgs e)
+    {
+        if (account != null) Launch(account.Admin);
+    }
+    private void OpenActivity(object sender, RoutedEventArgs e) => Navigate(Activity);
 
     public async Task Start(string action)
     {
@@ -163,7 +187,14 @@ public partial class MainWindow : Window
         Local.Content = NewDisk ? "Set up on this PC" : server.Running ? "Open server" : "Start server";
         Forget.IsEnabled = account != null || settings.OpenOnLaunch != "";
         TitleText.Text = account != null || !NewDisk ? "Connection Settings" : "Welcome to ArchiveBox";
-        Connection.Text = account == null ? "Disconnected" : account.Username + " · " + (UsingLocal ? "This PC" : account.Origin.Host);
+        Intro.Visibility = TitleText.Text.StartsWith("Welcome") ? Visibility.Visible : Visibility.Collapsed;
+        ConnectedCard.Visibility = account != null ? Visibility.Visible : Visibility.Collapsed;
+        Identity.Text = account == null ? "" : Connection.Text + " · " + account.Username;
+        CurrentAddress.Text = account?.Origin.AbsoluteUri ?? "";
+        ProgressPanel.IsEnabled = account != null;
+        Backup.Visibility = Stop.Visibility = server.Running ? Visibility.Visible : Visibility.Collapsed;
+        Files.Visibility = Files.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+        Choose.Visibility = server.Running ? Visibility.Collapsed : Visibility.Visible;
         Options.IsEnabled = !busy;
         Busy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         CancelBoot.Visibility = busy && server.Running && server.Origin == null ? Visibility.Visible : Visibility.Collapsed;
@@ -232,7 +263,10 @@ public partial class MainWindow : Window
             }
             settings.OpenOnLaunch = local ? "local" : "remote";
             settings.Save();
-            Status.Text = "Connected to " + origin!.Authority;
+            SelectMode(local);
+            Connection.Text = "Connected";
+            Dot.Fill = Brushes.ForestGreen;
+            Status.Text = "";
             Navigate(pending);
             pending = Snapshots;
             timer.Start();
@@ -306,15 +340,47 @@ public partial class MainWindow : Window
         polling = true;
         try
         {
+            var start = Stopwatch.StartNew();
             var data = await current.Progress();
             if (account != current) return;
             var active = data.GetProperty("crawls_active").GetInt32();
-            Summary.Text = $"{active:N0} active crawls";
+            Summary.Text = active == 1 ? "1 active crawl" : $"{active:N0} active crawls";
+            Crawl.Visibility = Visibility.Collapsed;
+            if (data.TryGetProperty("active_crawls", out var crawls))
+            {
+                foreach (var job in crawls.EnumerateArray())
+                {
+                    Crawl.Text = job.GetProperty("label").GetString();
+                    Crawl.ToolTip = Crawl.Text;
+                    Crawl.Visibility = Visibility.Visible;
+                    if (job.GetProperty("status").GetString() == "started") break;
+                }
+            }
+            // The server samples collection totals less often than crawl status.
+            // Keep the last complete sample until a new one is available.
             if (data.TryGetProperty("collection",out var counts) && counts.ValueKind == System.Text.Json.JsonValueKind.Object)
-                Summary.Text += $"  ·  {counts.GetProperty("snapshots").GetInt32():N0} snapshots";
+            {
+                var size = (double)counts.GetProperty("bytes").GetInt64();
+                var units = new[] {"B", "KB", "MB", "GB", "TB", "PB"};
+                var i = 0;
+                while (size >= 1000 && i < units.Length-1) { size /= 1000; i++; }
+                Collection.Text = $"{counts.GetProperty("snapshots").GetInt32():N0} snapshots · {size:0.#} {units[i]}";
+            }
+            Connection.Text = "Connected";
+            Dot.Fill = Brushes.ForestGreen;
+            Latency.Text = $"{start.ElapsedMilliseconds} ms";
+            AutomationProperties.SetHelpText(ProgressPanel, $"{Summary.Text}. {Collection.Text}. {Connection.Text}. {Latency.Text}");
             UpdateState();
         }
-        catch (Exception) { if (account == current) Connection.Text = "Unable to reach server"; }
+        catch (Exception ex)
+        {
+            if (account != current) return;
+            Connection.Text = "Unavailable";
+            Dot.Fill = Brushes.Firebrick;
+            Latency.Text = "";
+            AutomationProperties.SetHelpText(ProgressPanel, ex.Message);
+            UpdateState();
+        }
         finally { polling = false; }
     }
 
@@ -351,7 +417,12 @@ public partial class MainWindow : Window
         web = null;
         BrowserHost.Child = null;
         previous?.Dispose();
-        Summary.Text = "";
+        Summary.Text = "Activity unavailable";
+        Collection.Text = "Collection size unavailable";
+        Dot.Fill = Brushes.Gray;
+        Connection.Text = "Disconnected";
+        Latency.Text = "";
+        Crawl.Visibility = Visibility.Collapsed;
         ShowPreferences();
     }
 

@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { cp, mkdir, rename, rm } from 'node:fs/promises';
+import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 
@@ -64,6 +64,15 @@ await mkdir(stage, {recursive:true});
 const folders = ['opencode', 'opencode_providers'];
 execFileSync('tar', ['-xzf', join(out, source), '-C', stage, '--strip-components', '3',
     ...folders.map(name => plugins + '/abx_plugins/plugins/' + name)]);
+// Unkernel's PATH contains a downloader called "opencode". Select the
+// installed native package instead. Its --version spends 13s starting Bun
+// under emulation, so use the verified version of the exact ELF in setup.sh.
+const config = join(stage, 'opencode', 'config.json');
+const manifest = JSON.parse(await readFile(config, 'utf8'));
+const agent = manifest.required_binaries.find(binary => binary.name === '{OPENCODE_BINARY}');
+agent.binproviders = 'bash';
+agent.overrides.bash.version = '1.19.5';
+await writeFile(config, JSON.stringify(manifest));
 execFileSync('tar', ['-cf', join(out, 'opencode.tar'), '-C', stage, ...folders]);
 await rm(stage, {recursive:true});
 await rm(join(out, source));

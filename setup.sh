@@ -16,6 +16,9 @@ export SEARCH_BACKEND_ENGINE=ripgrep SEARCH_BACKEND_SONIC_ENABLED=False
 # inside the guest to preserve template paths and Linux file permissions.
 plugins=(/venv/lib/python*/site-packages/abx_plugins/plugins)
 sudo -n tar --no-same-owner -xf /mnt/archivebox/opencode.tar -C "${plugins[0]}"
+# The version override in the desktop manifest is specific to these bytes.
+echo "dab85b46f4ea4813da5367997f99a60aab64a2118d58ebf552980e792747436c  $ABXPKG_LIB_DIR/bash/opencode/bin/opencode" | sha256sum --check --status
+export PATH="$ABXPKG_LIB_DIR/bash/opencode/bin:$PATH"
 export OPENCODE_ENABLED=true
 
 # The packaged root is from ArchiveBox Live, but every user initializes an

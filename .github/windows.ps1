@@ -58,6 +58,10 @@ try {
     Start-Sleep -Seconds 1
     Save-Screen 'Settings'
 
+    Invoke-Control 'Snapshots'
+    Start-Sleep -Seconds 10
+    . "$PSScriptRoot/drop.ps1"
+
     # Populate this installation through its real API and capture live output.
     # Never publish the temporary password, API key or browser profile.
     $login = @{username='archivist';password=$password} | ConvertTo-Json
@@ -67,9 +71,6 @@ try {
     $linksToSave = @{urls=@('https://archivebox.io/', 'https://www.freebsd.org/'); tag='software'; plugins='title,screenshot,favicon'} | ConvertTo-Json
     $crawl = Invoke-RestMethod -Method Post -Uri "${origin}api/v1/cli/add" -ContentType 'application/json' -Headers $headers -Body $linksToSave
     if (!$crawl.success -or $crawl.result.queued_urls.Count -ne 2) { throw 'Expected two queued URLs' }
-    Invoke-Control 'Snapshots'
-    Start-Sleep -Seconds 10
-    . "$PSScriptRoot/drop.ps1"
     Invoke-Control 'Activity'
     Start-Sleep -Seconds 12
     Save-Screen 'Activity'

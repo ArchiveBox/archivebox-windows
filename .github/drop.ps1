@@ -88,6 +88,7 @@ function Import-TextFile($basename, $expected, $screenshot) {
             if (($actual.Trim() -replace "\r","") -ceq ($expected -join "`n")) { break }
         }
         if ([DateTime]::UtcNow -gt $deadline) {
+            Write-Host "URL field value:" $actual "Count visible:" ([bool]$window.FindFirst($tree, $counter))
             $fields | ForEach-Object { Write-Host "Edit:" $_.Current.Name $_.Current.AutomationId }
             throw "Unexpected URL field or count after dragging $basename.txt"
         }

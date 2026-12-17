@@ -1,0 +1,28 @@
+.github/workflows/windows.yml
+  s_cbdca2b452bda0::t_4d33e130dc3cee 83-85
+site/build.mjs
+  s_cbdca2b452bda0::t_4d33e130dc3cee 17
+.github/windows.ps1
+  s_cbdca2b452bda0::t_4d33e130dc3cee 1,6,8-9,43-54,57-94,96-97,99-102,150,172-175
+embedded.js
+  s_cbdca2b452bda0::t_26c01cb6185288 3-49,51
+.github/gallery.js
+  s_cbdca2b452bda0::t_c904aada552113 1-55,63-68,70-83,85-93
+  s_cbdca2b452bda0::t_7f550f5e6c7165 56-62,69,84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7192416c6ba23d7224050c1ee62e4ec4cc92dd74",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

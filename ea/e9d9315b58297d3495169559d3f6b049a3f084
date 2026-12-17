@@ -1,0 +1,25 @@
+.github/distribution/package.ps1
+  s_cbdca2b452bda0::t_253d6881e7afef 23
+  s_cbdca2b452bda0::t_0484b9b6e30a85 1-22,24-44
+.github/workflows/release.yml
+  s_cbdca2b452bda0::t_37babee08695b7 1-202
+  s_cbdca2b452bda0::t_883db41c871a7b 203-204
+.github/distribution/AppxManifest.xml
+  s_cbdca2b452bda0::t_d5caefa7a703d2 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eae9d9315b58297d3495169559d3f6b049a3f084",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

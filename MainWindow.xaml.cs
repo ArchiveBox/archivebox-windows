@@ -414,6 +414,7 @@ public partial class MainWindow : Window
                 var i = 0;
                 while (size >= 1000 && i < units.Length-1) { size /= 1000; i++; }
                 Collection.Text = $"{counts.GetProperty("snapshots").GetInt32():N0} snapshots · {size:0.#} {units[i]}";
+                CollectionRow.Visibility = Visibility.Visible;
             }
             Connection.Text = "Connected";
             Dot.Fill = Brushes.ForestGreen;
@@ -468,7 +469,8 @@ public partial class MainWindow : Window
         BrowserHost.Child = null;
         previous?.Dispose();
         Summary.Text = "Activity unavailable";
-        Collection.Text = "Collection size unavailable";
+        Collection.Text = "";
+        CollectionRow.Visibility = Visibility.Hidden;
         Dot.Fill = Brushes.Gray;
         Connection.Text = "Disconnected";
         Latency.Text = "";

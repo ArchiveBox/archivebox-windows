@@ -128,13 +128,15 @@ if ($Stage -eq 'Stop') {
 }
 
 New-Item -ItemType Directory -Path screenshots | Out-Null
+# Use the same desktop and the same verified images for Pages and the Store.
+. "$PSScriptRoot/display.ps1"
 # MainWindow reads embedded.js once at construction. Attach the test driver
 # to this invocation only, restoring the exact release file before setup.
 $scriptPath = Resolve-Path 'dist/win-x64/embedded.js'
 $original = [IO.File]::ReadAllBytes($scriptPath)
 try {
     [IO.File]::AppendAllText($scriptPath, [IO.File]::ReadAllText("$PSScriptRoot/gallery.js"))
-    $process = Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -PassThru
+    $process = Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -WindowStyle Maximized -PassThru
     $null = Find-Control 'SetupLocal'
 } finally {
     [IO.File]::WriteAllBytes($scriptPath, $original)
@@ -142,6 +144,10 @@ try {
 try {
     Start-Sleep -Seconds 1
     Save-Screen 'Welcome'
+    # The sidebar survives WPF switching from Settings to WebView2. Hold
+    # its actual control instead of walking the desktop while Edge starts.
+    $connection = Find-Control 'Connection'
+    $status = Find-Control 'Status'
     Invoke-Control 'SetupRemote'
     $null = Find-Control 'Address'
     Invoke-Control 'BackToSetup'
@@ -155,10 +161,11 @@ try {
     $deadline = [DateTime]::UtcNow.AddMinutes(5)
     do {
         Start-Sleep -Seconds 3
-        $state = (Find-Control 'Connection').Current.Name
+        if ($process.HasExited) { throw 'ArchiveBox exited during startup' }
+        $state = $connection.Current.Name
         # Migrations, importing an existing archive and starting the HTTP
         # server are separate steps. Detect stalls within each one.
-        $current = if ($state -eq 'Connected') { $state } else { (Find-Control 'Status').Current.Name }
+        $current = if ($state -eq 'Connected') { $state } else { $status.Current.Name }
         if ($phase -ne $current) {
             $phase = $current
             $deadline = [DateTime]::UtcNow.AddMinutes(5)
@@ -168,7 +175,9 @@ try {
         if ($state -eq 'Connected' -and (Test-Path "$folder/index.sqlite3")) { break }
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Local connection failed' }
     } while ($true)
-    Start-Sleep -Seconds 10
+    $process.Refresh()
+    $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+    Show-Page 'Snapshots'
     if (!(Test-Path "$folder/archive/users")) { throw 'Missing Windows archive' }
     Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -ArgumentList 'settings' -Wait
     $origin = (Find-Control 'CurrentAddress').Current.Name
@@ -177,7 +186,7 @@ try {
     Save-Screen 'Settings'
 
     Invoke-Control 'Snapshots'
-    Start-Sleep -Seconds 10
+    Show-Page 'Snapshots'
     . "$PSScriptRoot/drop.ps1"
 
     # Assert that the VM imported the full results, not just URL records.

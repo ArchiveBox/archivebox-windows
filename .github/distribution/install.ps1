@@ -11,6 +11,8 @@ try {
     # Launch through the package identity to exercise AppData virtualization.
     # Running the extracted EXE directly would bypass this Windows behavior.
     Start-Process explorer.exe -ArgumentList "shell:AppsFolder\$($package.PackageFamilyName)!ArchiveBox"
+    $setup = New-Object Windows.Automation.PropertyCondition(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'SetupRemote')
     $condition = New-Object Windows.Automation.PropertyCondition(
         [Windows.Automation.AutomationElement]::AutomationIdProperty, 'BackgroundMode')
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
@@ -19,11 +21,17 @@ try {
         $app = Get-Process ArchiveBox -ErrorAction SilentlyContinue
         if ($app -and $app.MainWindowHandle -ne [IntPtr]::Zero) {
             $window = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
-            $tray = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+            $remote = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $setup)
         }
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Packaged app did not show the setup screen' }
-    } until ($tray)
+    } until ($remote)
     if ($app.Path -ne "$($package.InstallLocation)\ArchiveBox.exe") { throw 'Unexpected app location' }
+    $remote.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    do {
+        Start-Sleep -Milliseconds 200
+        $tray = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Missing tray preference in settings' }
+    } until ($tray)
     $tray.SetFocus()
     [Windows.Forms.SendKeys]::SendWait(' ')
     while (!(Test-Path $preferences)) {

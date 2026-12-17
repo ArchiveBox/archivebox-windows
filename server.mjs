@@ -86,7 +86,9 @@ async function boot({directory, username = '', password = ''}) {
         await rename(temp, disk);
     }
     vm = await createKernel({
-        kernel, cpus, memoryMiB: 2048, net: network,
+        // Chromium and OpenCode can run together. Match the Apple Unkernel guest
+        // ceiling so the worker retains its 512 MiB memory reserve.
+        kernel, cpus, memoryMiB: 3968, net: network,
         distro: join(import.meta.dirname, 'archivebox.erofs'),
         disks: [await openDisk(disk)],
         mounts: {

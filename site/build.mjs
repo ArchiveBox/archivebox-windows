@@ -2,7 +2,7 @@
 // screens, never a failure capture or an arbitrary file in the CI artifact.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
 const repo = 'https://github.com/ArchiveBox/archivebox-windows';
 const canonical = 'https://windows.archivebox.io/';
@@ -12,6 +12,8 @@ const run = process.env.GITHUB_RUN_ID;
 const input = process.env.SCREENSHOTS_DIR || 'screenshots';
 const screens = {
     Snapshots: ['Snapshots', 'Search saved pages and open a snapshot to see its captured files.'],
+    WACZ: ['ArchiveWeb.page', 'Replay the saved pixel art article from its WACZ file.'],
+    ForumDL: ['ForumDL', 'Read the archived Hacker News discussion about FreeBSD 15.2.'],
     Import: ['Import URLs', 'Drop a text file from Explorer onto Snapshots to review the links.'],
     Add: ['Add URLs', 'Review links, choose what to capture and add tags before starting a crawl.'],
     Search: ['Search Archive', 'Find pages by title, URL or saved text.'],
@@ -20,11 +22,9 @@ const screens = {
     Welcome: ['Welcome', 'Set up a local server or connect to an existing ArchiveBox collection.'],
     Settings: ['Connection Settings', 'Manage your server, open your archive folder and choose when ArchiveBox starts.']
 };
-const files = await readdir(input);
 const captures = [];
 for (const [name, [title, description]] of Object.entries(screens)) {
     const file = name + '.png';
-    if (!files.includes(file) && !['Welcome', 'Snapshots', 'Settings'].includes(name)) continue;
     const bytes = await readFile(input + '/' + file);
     const width = bytes.readUInt32BE(16);
     const height = bytes.readUInt32BE(20);

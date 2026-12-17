@@ -28,6 +28,7 @@ if (window === top && location.hostname === '127.0.0.1') {
                     return image?.complete && image.naturalWidth > 0 && image.getBoundingClientRect().width > 0;
                 });
             });
+            await wait(() => !document.querySelector('#progress-monitor')?.innerText.includes('Loading status'));
             await ready('Snapshots');
         } else if (path === '/admin/core/snapshot/' && new URLSearchParams(location.search).get('q') === 'pixel') {
             await wait(() => /Pixel art for an incompetent artist/i.test(document.body.innerText));
@@ -46,12 +47,12 @@ if (window === top && location.hostname === '127.0.0.1') {
             // Opening the stack already starts its first plugin. Clicking it
             // a second time would discard the replay just as it starts.
             if (!preview.closest('.selected-card')) preview.click();
-            if (stage !== 'Outputs') toggle.click();
-            else if (group.getAttribute('aria-expanded') === 'true') group.click();
+            toggle.click();
             const main = () => document.getElementById('main-frame');
             if (forum) {
                 await wait(() => main().contentDocument?.querySelectorAll('.comment').length >= 2);
                 sessionStorage.setItem('gallery','WACZ');
+                await ready('ForumDL');
             } else {
                 // ReplayWeb.page embeds its viewer in open shadow roots.
                 // window.frames does not enumerate those nested frames.
@@ -73,21 +74,25 @@ if (window === top && location.hostname === '127.0.0.1') {
                     const image = await wait(() => article.querySelector('img[src*="' + file + '"]'));
                     await image.decode();
                 }
-                if (stage === 'Outputs') {
-                    await wait(() => {
-                        const covers = document.querySelectorAll('.stack-cover');
-                        const responses = document.querySelector('.stack-cover iframe[title="responses card"]')?.contentDocument;
-                        const chrome = document.querySelector('.stack-cover iframe[title="chrome card"]')?.contentDocument;
-                        return covers.length === 6 && [...covers].every(c => !c.querySelector('.stack-no-output')) &&
-                            document.querySelector('.output-stack-article_text').innerText.includes('Prototypes') &&
-                            [...document.querySelectorAll('.stack-cover img')].filter(img => img.naturalWidth > 0).length >= 2 &&
-                            [...(responses?.images || [])].filter(img => img.complete && img.naturalWidth > 0 && img.offsetWidth).length >= 9 &&
-                            chrome?.querySelector('iframe')?.contentDocument?.body?.innerText.includes('Capture timeline');
-                    });
-                    sessionStorage.removeItem('gallery');
-                } else sessionStorage.setItem('gallery','Outputs');
+                await article.fonts.ready;
+                await ready('WACZ');
+                // Use the existing replay. Returning to the grid and
+                // reopening the same WACZ aborts in-flight range requests.
+                await wait(() => toggle.getAttribute('aria-expanded') === 'true');
+                if (group.getAttribute('aria-expanded') === 'true') group.click();
+                await wait(() => {
+                    const covers = document.querySelectorAll('.stack-cover');
+                    const responses = document.querySelector('.stack-cover iframe[title="responses card"]')?.contentDocument;
+                    const chrome = document.querySelector('.stack-cover iframe[title="chrome card"]')?.contentDocument;
+                    return covers.length === 6 && [...covers].every(c => !c.querySelector('.stack-no-output')) &&
+                        document.querySelector('.output-stack-article_text').innerText.includes('Prototypes') &&
+                        [...document.querySelectorAll('.stack-cover img')].filter(img => img.naturalWidth > 0).length >= 2 &&
+                        [...(responses?.images || [])].filter(img => img.complete && img.naturalWidth > 0 && img.offsetWidth).length >= 9 &&
+                        chrome?.querySelector('iframe')?.contentDocument?.body?.innerText.includes('Capture timeline');
+                });
+                sessionStorage.removeItem('gallery');
+                await ready('Outputs');
             }
-            await ready(stage);
         }
     });
 }

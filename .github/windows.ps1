@@ -156,10 +156,15 @@ try {
     (Find-Control 'Search').SetFocus()
     [Windows.Forms.SendKeys]::SendWait('{ENTER}')
     Show-Page 'Search'
-    foreach ($screen in 'ForumDL','WACZ','Outputs') {
+    foreach ($screen in 'ForumDL','WACZ') {
         Invoke-Control 'Snapshots'
         Show-Page $screen
     }
+    # Expand the output groups in the same snapshot the reader is viewing.
+    $toggle = New-Object Windows.Automation.PropertyCondition(
+        [Windows.Automation.AutomationElement]::NameProperty, 'Toggle saved outputs')
+    $window.FindFirst($tree,$toggle).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Show-Page 'Outputs'
     Invoke-Control 'AIAgent'
     Show-Page 'Agent'
 

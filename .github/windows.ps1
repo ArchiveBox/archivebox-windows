@@ -163,7 +163,13 @@ try {
     # Expand the output groups in the same snapshot the reader is viewing.
     $toggle = New-Object Windows.Automation.PropertyCondition(
         [Windows.Automation.AutomationElement]::NameProperty, 'Toggle saved outputs')
-    $window.FindFirst($tree,$toggle).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    # WebView2 exposes aria-expanded as ExpandCollapse, not Invoke.
+    # Use the same physical mouse path as the Explorer import checks.
+    $point = $window.FindFirst($tree,$toggle).GetClickablePoint()
+    [void][DesktopDrag]::SetCursorPos($point.X,$point.Y)
+    [DesktopDrag]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+    [DesktopDrag]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+    [void][DesktopDrag]::SetCursorPos(0,0)
     Show-Page 'Outputs'
     Invoke-Control 'AIAgent'
     Show-Page 'Agent'

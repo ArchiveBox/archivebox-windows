@@ -1,0 +1,34 @@
+.github/verify-index.mjs
+  s_cbdca2b452bda0::t_6a63e3c021848a 1-15
+.github/gallery.js
+  s_cbdca2b452bda0::t_6a63e3c021848a 37-44
+.github/windows.ps1
+  s_cbdca2b452bda0::t_6a63e3c021848a 1,58,64-69,71-72,74-87,90-98,101,104-112,114-118,120,125-126,225,231
+.github/workflows/pages.yml
+  s_cbdca2b452bda0::t_e50d1192f3faef 7-10,19,22,26,28,30-31,36-38,40,43,46,61-71,75,80,87-88
+.github/workflows/windows.yml
+  s_cbdca2b452bda0::t_e50d1192f3faef 5,145,149,157,160-168
+  s_cbdca2b452bda0::t_068649f7cdf5ee 10-14,16-55,89,95,98,101,103-105,120,123,127-135,137-139,141-142,144,146,152-153,158
+.gitattributes
+  s_cbdca2b452bda0::t_1f50fb13e03949 3
+.github/pages/site.json
+  s_cbdca2b452bda0::t_6a90ad8b9782a6 1-8
+.github/pages/verify.py
+  s_cbdca2b452bda0::t_c0192291ad52d3 1-273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "11695a8a4c2a474f687c3fd4eb06ce6cc984c313",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

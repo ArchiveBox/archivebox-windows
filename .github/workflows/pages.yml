@@ -39,6 +39,14 @@ jobs:
             .head_repository.full_name == $repo and .head_branch == "main" and
             .event == "push" and .path == ".github/workflows/windows.yml"
           ' <<< "$source"
+          # A manually reviewed gallery may use a pinned set of screenshots
+          # captured before a later screen failed. Never use this for CI.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -f "site/$RUN.sha256" ]]; then
+            gh run download "$RUN" -n Screenshots -D screenshots
+            (cd screenshots && sha256sum -c "../site/$RUN.sha256")
+            GITHUB_RUN_ID="$RUN" node site/build.mjs --reviewed
+            exit 0
+          fi
           while true; do
             job=$(gh run view "$RUN" --json status,jobs)
             ui=$(jq -r '.jobs[] | select(.name=="build") | .steps[] | select(.name=="Start ArchiveBox and open Snapshots") | .conclusion' <<< "$job")

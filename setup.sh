@@ -12,6 +12,10 @@ export TMP_DIR="$PWD/tmp"
 # Use the same desktop viewport for navigation, preview and screenshot.
 # A 2000px tall canvas decodes several screens of images on every paint.
 export CHROME_RESOLUTION=1440,900 SCREENSHOT_RESOLUTION=1440,900
+# The emulated browser has to start its DevTools client, load the page
+# and flush the navigation record before the screenshot hook can attach.
+# Chrome caps page load at its own hook budget, so set both together.
+export CHROME_TIMEOUT=180 CHROME_PAGELOAD_TIMEOUT=180 SCREENSHOT_TIMEOUT=180
 # The live activity pane is about 360px wide.
 export NODE_COMPILE_CACHE="$TMP_DIR/node-compile-cache"
 export CHROME_SCREENCAST_SCALE=0.25

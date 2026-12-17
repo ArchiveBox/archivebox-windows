@@ -62,9 +62,11 @@ if ($Stage -eq 'Capture') {
     $origin = $session.UserName
     $headers = @{Authorization="Bearer $($session.GetNetworkCredential().Password)"}
 
-    # The Activity view streams Chrome frames. Navigate away once photographed
-    # so replaying the frames doesn't compete with the real guest capture.
+    # Check the tray workflow while both captures run. A hidden WPF
+    # window must leave the original session and server running.
     Invoke-Control 'AddURLs'
+    if (!$process.CloseMainWindow()) { throw 'Could not close ArchiveBox to the tray' }
+    $process.Refresh()
     $last = ''
     $progress = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -91,11 +93,21 @@ if ($Stage -eq 'Capture') {
                 # can still contain a failed navigation or screenshot.
                 Write-Host $index.Directory.Parent.Name
                 foreach ($line in [IO.File]::ReadLines($index.FullName)) {
+                    # A killed hook can leave ArchiveResult.output_str empty.
+                    # Read its diagnostic stream without dumping its environment.
+                    if ($line -match '"hook_name":\s*"on_Snapshot__(30_chrome_navigate|51_screenshot)"' -and $line -match '"type":\s*"Process"') {
+                        $hook = $line | ConvertFrom-Json
+                        if ($hook.type -eq 'Process') {
+                            Write-Host $hook.hook_name $hook.exit_code $hook.started_at $hook.ended_at $hook.stderr
+                        }
+                    }
                     if ($line -notmatch '^\{"snapshot_id":\s*"[^"]+",\s*"plugin":\s*"(chrome|screenshot)"' -or $line -notmatch '"type":\s*"ArchiveResult"') { continue }
                     $result = $line | ConvertFrom-Json
                     Write-Host $result.hook_name $result.status $result.output_str
                 }
             }
+            $process.Refresh()
+            if ($process.HasExited -or $process.MainWindowHandle -ne [IntPtr]::Zero) { throw 'ArchiveBox did not stay in the tray' }
             if ($newImages.Count -ne 2) { throw 'Expected two new screenshots from Chromium' }
             foreach ($image in $newImages) {
                 $png = [Drawing.Bitmap]::new($image.FullName)

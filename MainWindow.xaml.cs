@@ -383,7 +383,9 @@ public partial class MainWindow : Window
 
     private async Task Poll()
     {
-        if (polling || account is not { } current) return;
+        // A hidden sidebar has no readers. Let the guest use that CPU
+        // for the active capture while the window is in the system tray.
+        if (!IsVisible || WindowState == WindowState.Minimized || polling || account is not { } current) return;
         polling = true;
         try
         {

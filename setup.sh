@@ -27,9 +27,10 @@ plugins=(/venv/lib/python*/site-packages/abx_plugins/plugins)
 # images during scrolling and respect reduced motion during capture.
 CHROME_ARGS=$(node -p '
     const args = require(process.argv[1]).properties.CHROME_ARGS.default;
-    const eager = new Set(["--disable-lazy-loading", "--autoplay-policy=no-user-gesture-required",
-        "--disable-gesture-requirement-for-media-playback"]);
-    JSON.stringify(args.filter(arg => !eager.has(arg)))
+    // Keep Skia CPU optimizations on the software rendering path.
+    const omit = new Set(["--disable-lazy-loading", "--autoplay-policy=no-user-gesture-required",
+        "--disable-gesture-requirement-for-media-playback", "--disable-skia-runtime-opts"]);
+    JSON.stringify(args.filter(arg => !omit.has(arg)))
 ' "${plugins[0]}/chrome/config.json")
 export CHROME_ARGS
 export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'

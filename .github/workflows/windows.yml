@@ -131,7 +131,7 @@ jobs:
       - name: Verify both fresh captures and decode their screenshots
         shell: powershell
         run: ./.github/windows.ps1 -Stage Capture
-      - name: Stop the server and check the exported SQLite index
+      - name: Export the index on demand, stop the server and verify SQLite
         timeout-minutes: 3
         shell: powershell
         run: ./.github/windows.ps1 -Stage Stop

@@ -21,7 +21,7 @@ try {
         assert(records.some(r => r.type === 'Snapshot' && r.status === 'sealed'), file);
         assert(records.some(r => r.type === 'ArchiveResult' && r.plugin === 'screenshot' && r.status === 'succeeded'), file);
     }
-    console.log('Verified the Windows SQLite backup and both fresh URLs.');
+    console.log('Verified the Windows SQLite export and both fresh URLs.');
 } finally {
     db.close();
 }

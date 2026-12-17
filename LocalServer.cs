@@ -74,7 +74,7 @@ internal sealed class LocalServer
     }
 
     public void ShareTailnet(bool enabled) => process?.StandardInput.WriteLine(enabled ? "tailnet on" : "tailnet off");
-    public void Backup() => process?.StandardInput.WriteLine("backup");
+    public void ExportIndex() => process?.StandardInput.WriteLine("export");
 
     public async Task Stop()
     {

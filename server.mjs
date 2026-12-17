@@ -17,7 +17,7 @@ const report = event => console.log(JSON.stringify(event));
 const input = createInterface({input: process.stdin});
 const commands = input[Symbol.asyncIterator]();
 let vm, server, stopping, syncing;
-let data, exporting, backupTimer;
+let data, exporting;
 
 async function exportIndex() {
     const partial = join(data, '.export', 'index.partial');
@@ -31,13 +31,7 @@ async function exportIndex() {
     if (existsSync(index)) await chmod(index, 0o600);
     try { await rename(partial, index); }
     finally { if (existsSync(index)) await chmod(index, 0o400); }
-    report({backup:Date.now()});
-}
-
-function backup() {
-    return exporting ??= exportIndex()
-        .catch(error => report({warning:'Could not refresh index.sqlite3: ' + error.message}))
-        .finally(() => exporting = null);
+    report({exported:index});
 }
 const clients = new Set();
 
@@ -141,13 +135,9 @@ async function boot({directory, username = '', password = '', tailnet = false}) 
             const response = await fetch(origin + '/health/', {headers:{Connection:'close'}, redirect:'error', signal: AbortSignal.timeout(5000)});
             if (response.ok && await response.text() === 'OK') {
                 await vm.sync();
-                // The initial export starts another process in the guest.
-                // Finish that disk work before handing off to the login flow.
-                await backup();
                 if (stopping) return;
                 report({ready: origin});
                 if (tailnet) unshare = shareTailnet(device, forward, report);
-                backupTimer = setInterval(backup, 60000);
                 // Captures continue writing after the Add request completes.
                 syncing = setInterval(() => vm.sync().catch(error => stop(error.message)), 5000);
                 return;
@@ -162,7 +152,6 @@ async function stop(error) {
     if (stopping) return;
     stopping = true;
     clearInterval(syncing);
-    clearInterval(backupTimer);
     if (error) report({error});
     unshare?.();
     listener.close();
@@ -172,8 +161,8 @@ async function stop(error) {
             server.kill('SIGTERM');
             await Promise.race([server.ended, delay(10000)]);
         }
+        // Finish any user-requested export before releasing the guest disk.
         await exporting;
-        if (backupTimer) await backup();
         await vm?.sync();
         await vm?.stop();
     } catch (failure) {
@@ -197,11 +186,15 @@ try {
                 unshare = undefined;
                 report({tailnet:''});
             }
-            if (command === 'tailnet on' && backupTimer) {
+            if (command === 'tailnet on' && syncing) {
                 unshare?.();
                 unshare = shareTailnet(device, forward, report);
             }
-            if (command === 'backup' && backupTimer) backup();
+            if (command === 'export' && syncing && !stopping) {
+                exporting ??= exportIndex()
+                    .catch(error => report({warning:'Could not export index.sqlite3: ' + error.message}))
+                    .finally(() => exporting = null);
+            }
         }
     }
     await stop();

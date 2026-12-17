@@ -28,7 +28,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private Account? account;
     private WebView2? web;
-    private bool busy, quitting, polling;
+    private bool busy, quitting, polling, exporting;
     private string pending = Snapshots;
     private readonly string script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"embedded.js"));
     private string ArchiveFolder => Path.Combine(settings.DirectoryPath,"data","archive");
@@ -213,7 +213,7 @@ public partial class MainWindow : Window
         Files.IsEnabled = Directory.Exists(ArchiveFolder);
         Choose.IsEnabled = !server.Running;
         Stop.IsEnabled = server.Running;
-        Backup.IsEnabled = server.Origin != null;
+        ExportIndex.IsEnabled = server.Origin != null && !exporting;
         Pair.IsEnabled = UsingLocal && settings.LocalKey != "";
         Local.Content = NewDisk ? "Set up on this PC" : server.Running ? "Open server" : "Start server";
         Forget.IsEnabled = account != null || settings.OpenOnLaunch != "";
@@ -223,7 +223,7 @@ public partial class MainWindow : Window
         Identity.Text = account == null ? "" : Connection.Text + " · " + account.Username;
         CurrentAddress.Text = account?.Origin.AbsoluteUri ?? "";
         ProgressPanel.IsEnabled = account != null;
-        Backup.Visibility = Stop.Visibility = server.Running ? Visibility.Visible : Visibility.Collapsed;
+        ExportIndex.Visibility = Stop.Visibility = server.Running ? Visibility.Visible : Visibility.Collapsed;
         Files.Visibility = Files.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
         Choose.Visibility = server.Running ? Visibility.Collapsed : Visibility.Visible;
         SetupGuide.IsEnabled = Options.IsEnabled = !busy;
@@ -244,14 +244,19 @@ public partial class MainWindow : Window
                 break;
             case "tailnetStatus": TailnetStatus.Text = text; break;
             case "status": Status.Text = text; break;
-            case "warning": BackupState.Text = text; break;
-            case "backup": BackupState.Text = $"Index copy updated at {DateTime.Now:t}"; break;
+            case "warning":
+            case "exported":
+                exporting = false;
+                ExportState.Text = type == "exported" ? $"Exported {text}" : text;
+                break;
             case "log":
                 if (Log.Text.Length > 50000) Log.Text = Log.Text[^25000..];
                 Log.AppendText(text + Environment.NewLine);
                 Log.ScrollToEnd();
                 return;
             case "exit":
+                exporting = false;
+                ExportState.Text = "";
                 TailnetStatus.Text = "";
                 TailnetActions.Visibility = Visibility.Collapsed;
                 if (account?.Origin.IsLoopback == true && settings.OpenOnLaunch == "local") Disconnect();
@@ -543,8 +548,10 @@ public partial class MainWindow : Window
 
     private void Export(object sender, RoutedEventArgs e)
     {
-        BackupState.Text = "Refreshing index copy…";
-        server.Backup();
+        exporting = true;
+        ExportState.Text = "Exporting index.sqlite3…";
+        UpdateState();
+        server.ExportIndex();
     }
     private void ToggleLog(object sender, RoutedEventArgs e)
     {

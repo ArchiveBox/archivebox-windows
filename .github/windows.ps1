@@ -133,6 +133,19 @@ if ($Stage -eq 'Stop') {
     # Keep a handle open so .NET can read the exit code after node exits.
     $null = $vm.Handle
     Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -ArgumentList 'settings' -Wait
+    # A new collection has now been running through both real captures.
+    # Only an explicit export may create or replace a Windows SQLite file.
+    $index = [IO.Path]::GetFullPath((Join-Path $folder 'index.sqlite3'))
+    if (Test-Path $index) { throw 'Unexpected automatic index export' }
+    Invoke-Control 'ExportIndex'
+    $export = Find-Control 'ExportState'
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    while ($export.Current.Name -ne "Exported $index") {
+        if ($export.Current.Name -like 'Could not export*') { throw $export.Current.Name }
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Index export did not finish' }
+        Start-Sleep -Milliseconds 300
+    }
+    $written = (Get-Item $index).LastWriteTimeUtc
     $stop = Find-Control 'Stop'
     $stop.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     if (!$vm.WaitForExit(60000) -or $vm.ExitCode -ne 0) { throw 'Unclean VM shutdown' }
@@ -144,8 +157,9 @@ if ($Stage -eq 'Stop') {
         Start-Sleep -Seconds 1
     }
     if ((Find-Control 'Connection').Current.Name -ne 'Disconnected') { throw 'Expected a disconnected client' }
-    & "$PWD/dist/win-x64/node.exe" "$PSScriptRoot/verify-index.mjs" "$folder/index.sqlite3"
-    if ($LASTEXITCODE) { throw 'Invalid Windows index backup' }
+    if ((Get-Item $index).LastWriteTimeUtc -ne $written) { throw 'Server shutdown replaced the exported index' }
+    & "$PWD/dist/win-x64/node.exe" "$PSScriptRoot/verify-index.mjs" $index
+    if ($LASTEXITCODE) { throw 'Invalid Windows index export' }
     return
 }
 
@@ -194,7 +208,10 @@ try {
             Write-Host $phase
         }
         Write-Host $state
-        if ($state -eq 'Connected' -and (Test-Path "$folder/index.sqlite3")) { break }
+        if ($state -eq 'Connected') {
+            if (Test-Path "$folder/index.sqlite3") { throw 'Unexpected startup index export' }
+            break
+        }
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Local connection failed' }
     } while ($true)
     $process.Refresh()

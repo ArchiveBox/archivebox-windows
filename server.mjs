@@ -74,7 +74,9 @@ const listener = createServer({allowHalfOpen:true, pauseOnConnect:true}, forward
 async function boot({directory, username = '', password = '', tailnet = false}) {
     if (!directory || /[\r\n\0]/.test(username + password)) throw Error('Check your administrator details.');
     report({status: 'Loading Linux…'});
-    const cpus = Math.min(4, availableParallelism());
+    // Each guest CPU has a host thread. Leave CPU time for WebView2,
+    // the host filesystem and the network loop during Chromium startup.
+    const cpus = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2)));
     const kernel = await loadKernelModule(bundledKernelUrl, {smp: cpus > 1});
     const disk = join(directory, 'archivebox.img');
     data = join(directory, 'data');

@@ -8,6 +8,11 @@ cd "$HOME/data"
 mountpoint -q archive || { echo "Cannot mount the Windows archive folder" >&2; exit 1; }
 mkdir -p tmp
 export TMP_DIR="$PWD/tmp"
+# Reuse compiled JavaScript across plugin processes on the guest disk.
+# The live activity pane is about 360px wide. Render those frames at its
+# display size and leave the archived PNG at the full screenshot resolution.
+export NODE_COMPILE_CACHE="$TMP_DIR/node-compile-cache"
+export CHROME_SCREENCAST_SCALE=0.25
 export BASE_URL="" ALLOWED_HOSTS="127.0.0.1${2:+,$2}" CSRF_TRUSTED_ORIGINS="$1"
 export SERVER_SECURITY_MODE=safe-onedomain-nojsreplay CHROME_PAGE_READY_TIMEOUT_MS=30000
 export SEARCH_BACKEND_ENGINE=ripgrep SEARCH_BACKEND_SONIC_ENABLED=False

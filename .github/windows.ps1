@@ -86,6 +86,16 @@ if ($Stage -eq 'Capture') {
             $progress.Restart()
         }
         if ($complete.Count -eq 6) {
+            foreach ($index in Get-ChildItem "$root/archivist/snapshots/*/*/*/index.jsonl") {
+                # Report the browser hooks for each URL. A sealed snapshot
+                # can still contain a failed navigation or screenshot.
+                Write-Host $index.Directory.Parent.Name
+                foreach ($line in [IO.File]::ReadLines($index.FullName)) {
+                    if ($line -notmatch '^\{"snapshot_id":\s*"[^"]+",\s*"plugin":\s*"(chrome|screenshot)"' -or $line -notmatch '"type":\s*"ArchiveResult"') { continue }
+                    $result = $line | ConvertFrom-Json
+                    Write-Host $result.hook_name $result.status $result.output_str
+                }
+            }
             if ($newImages.Count -ne 2) { throw 'Expected two new screenshots from Chromium' }
             foreach ($image in $newImages) {
                 $png = [Drawing.Bitmap]::new($image.FullName)
@@ -231,15 +241,27 @@ try {
     $links = @{urls=@('https://www.freebsd.org/releases/15.2R/relnotes/','https://archivebox.io/'); tag='software'} | ConvertTo-Json
     $crawl = Invoke-RestMethod -Method Post -Uri "${origin}api/v1/cli/add" -ContentType 'application/json' -Headers $headers -Body $links
     if (!$crawl.success -or $crawl.result.queued_urls.Count -ne 2) { throw 'Expected two queued URLs' }
-    Invoke-Control 'Activity'
+    # Wait for Chrome to start before subscribing to Activity's stream of
+    # live frames. Actual archive writes are the readiness signal.
+    $setupFiles = 0
     $deadline = [DateTime]::UtcNow.AddMinutes(6)
     do {
         $written = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Length -gt 0 })
         if ($written.Count -ge 1) { break }
+        # The browser profile and extensions are prepared at crawl scope
+        # before the first snapshot. Count only new nonempty setup outputs.
+        $setup = @(Get-ChildItem "$root/archivist/crawls" -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Length -gt 0 })
+        if ($setup.Count -gt $setupFiles) {
+            $setupFiles = $setup.Count
+            Write-Host "Crawl setup wrote $setupFiles files"
+            $deadline = [DateTime]::UtcNow.AddMinutes(6)
+        }
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Missing new Windows snapshot files' }
         Start-Sleep -Seconds 4
     } while ($true)
+    Invoke-Control 'Activity'
     Show-Page 'Activity'
     # Let Actions preserve the desktop captures as soon as they are ready.
     # DPAPI protects the temporary token across steps on this same runner.

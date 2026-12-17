@@ -2,8 +2,9 @@ name: Publish website
 on:
   workflow_run:
     workflows: [Windows]
-    # A queued build cannot have screenshots until it actually starts.
-    types: [in_progress]
+    # A Windows run can enter in_progress more than once. Start the
+    # gallery only once the desktop checks and artifact upload finish.
+    types: [completed]
     branches: [main]
   push:
     branches: [main]
@@ -20,7 +21,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -45,18 +46,10 @@ jobs:
             .head_repository.full_name == $repo and .head_branch == "main" and
             .event == "push" and .path == ".github/workflows/windows.yml"
           '
-          while true; do
-            job=$(gh run view "$RUN" --json status,jobs)
-            ui=$(jq -r '.jobs[] | select(.name=="build") | .steps[] | select(.name=="Start ArchiveBox and open Snapshots") | .conclusion' <<< "$job")
-            if [[ "$ui" == success ]] && gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" | jq -e 'any(.artifacts[]; .name=="Screenshots" and .expired==false)' >/dev/null; then
-              break
-            fi
-            if [[ "$(jq -r .status <<< "$job")" == completed || "$ui" == failure ]]; then
-              echo "::error::Windows desktop screenshots were not verified"
-              exit 1
-            fi
-            sleep 15
-          done
+          gh run view "$RUN" --json jobs | jq -e '
+            any(.jobs[] | select(.name=="build") | .steps[];
+              .name=="Start ArchiveBox and open Snapshots" and .conclusion=="success")
+          '
           gh run download "$RUN" -n Screenshots -D screenshots
           GITHUB_RUN_ID="$RUN" node site/build.mjs
       - name: Verify website in Chromium
@@ -79,6 +72,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -86,5 +80,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/configure-pages@v6
+      - name: Check for a newer gallery before deploying
+        if: github.event_name == 'workflow_run'
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          latest=$(gh run list -w windows.yml -b main --event push -L1 --json databaseId --jq '.[0].databaseId')
+          if [[ "$RUN" != "$latest" ]]; then echo "superseded=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/deploy-pages@v5
+        if: steps.latest.outputs.superseded != 'true'
         id: deployment

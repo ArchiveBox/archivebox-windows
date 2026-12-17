@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rename, rm } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 
@@ -49,34 +49,25 @@ for (const [path, entry] of Object.entries(lock.packages)) {
 }
 await cp('LICENSE',join(out,'LICENSE'));
 await bundle('node.exe','https://nodejs.org/dist/v26.5.0/win-' + architecture + '/node.exe',nodeHash);
-await bundle('archivebox.erofs',
-    'https://vm.archivebox.io/runtime/artifacts/0.9.80rc5-7ce384f4769b/archivebox.erofs',
-    'c43b6cc2e79bf0c42de968040672c389170bb4f60a3f28e68e8550134eb991e8');
 await bundle('NODE-LICENSE.txt','https://raw.githubusercontent.com/nodejs/node/v26.5.0/LICENSE',
     '148eacf7863ef4329224a29398623077200a27194aa075569faf4a0a85566ca5');
 
-// Live ships the native OpenCode executable, but omits its Django plugin.
-// Match the installed abx-plugins version and send only those two directories
-// over 9p, so startup needs neither a package manager nor a network download.
-const plugins = 'abx_plugins-1.14.1';
-const source = plugins + '.tar.gz';
-await bundle(source,
-    'https://files.pythonhosted.org/packages/46/4c/b9bc0f3a88dea80a032e2fa65b86532bc4d0507a290f94eb9da14e82e9bd/' + source,
-    '3219ccdd2ddfb8435bdf00ceb02215b3f3adcc842a8664663468fe5be95c9fcb');
-const stage = join(out, plugins);
-await mkdir(stage, {recursive:true});
-const folders = ['opencode', 'opencode_providers'];
-execFileSync('tar', ['-xzf', join(out, source), '-C', stage, '--strip-components', '3',
-    ...folders.map(name => plugins + '/abx_plugins/plugins/' + name)]);
-// Unkernel's PATH contains a downloader called "opencode". Select the
-// installed native package instead. Its --version spends 13s starting Bun
-// under emulation, so use the verified version of the exact ELF in setup.sh.
-const config = join(stage, 'opencode', 'config.json');
-const manifest = JSON.parse(await readFile(config, 'utf8'));
-const agent = manifest.required_binaries.find(binary => binary.name === '{OPENCODE_BINARY}');
-agent.binproviders = 'bash';
-agent.overrides.bash.version = '1.19.5';
-await writeFile(config, JSON.stringify(manifest));
-execFileSync('tar', ['-cf', join(out, 'opencode.tar'), '-C', stage, ...folders]);
-await rm(stage, {recursive:true});
-await rm(join(out, source));
+// CI transfers the exact disk built from the promoted dev manifest. A
+// local build can reuse a verified main run without a Docker installation.
+const disk = join(out, 'archivebox.erofs');
+if (process.env.GITHUB_ACTIONS || process.env.GUEST_SHA256) {
+    if (await hash('guest/archivebox.erofs') !== process.env.GUEST_SHA256)
+        throw Error('Unkernel disk digest mismatch');
+    for (const file of ['archivebox.erofs', 'version.json']) await cp(join('guest', file), join(out, file));
+} else {
+    const repo = 'ArchiveBox/archivebox-windows';
+    const run = execFileSync('gh', ['run','list','-R',repo,'-w','windows.yml','-b','main','-s','success',
+        '--json','event,databaseId','--jq','[.[] | select(.event=="push" or .event=="schedule")][0].databaseId'],
+        {encoding:'utf8'}).trim();
+    if (!/^\d+$/.test(run)) throw Error('No verified Windows build available');
+    execFileSync('gh', ['run','download',run,'-R',repo,'-n','Unkernel','-D',out], {stdio:'inherit'});
+}
+const {image, version} = JSON.parse(await readFile(join(out, 'version.json'), 'utf8'));
+if (!/^archivebox\/archivebox:dev@sha256:[0-9a-f]{64}$/.test(image) || !existsSync(disk))
+    throw Error('Expected an ArchiveBox dev guest');
+console.log('Bundled ArchiveBox', version, image);

@@ -5,6 +5,9 @@ on:
     paths-ignore: ['site/**', '.github/distribution/**', '.github/workflows/release.yml', '.github/pages/**', '.github/workflows/pages.yml', 'README.md']
   pull_request:
   workflow_dispatch:
+  # Follow promoted server builds even when the WPF client hasn't changed.
+  schedule:
+    - cron: '31 4,16 * * *'
 permissions:
   contents: read
   actions: read
@@ -13,7 +16,57 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  dev:
+    runs-on: ubuntu-latest
+    outputs:
+      arm64: ${{ steps.image.outputs.arm64 }}
+      amd64: ${{ steps.image.outputs.amd64 }}
+    steps:
+      - name: Select both architectures from one promoted dev manifest
+        id: image
+        run: |
+          set -euo pipefail
+          manifest=$(docker buildx imagetools inspect ghcr.io/archivebox/archivebox:dev --raw)
+          for arch in arm64 amd64; do
+            digest=$(jq -er --arg arch "$arch" '.manifests[] | select(.platform.os=="linux" and .platform.architecture==$arch) | .digest' <<<"$manifest")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            echo "$arch=$digest" | tee -a "$GITHUB_OUTPUT"
+          done
+
+  guest:
+    needs: dev
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      sha256: ${{ steps.disk.outputs.sha256 }}
+    steps:
+      # Pin only the disk builder. The emulated CPU is ARM64
+      # even for the x64 desktop client.
+      - uses: actions/checkout@v7
+        with:
+          repository: ArchiveBox/archivebox-unkernel
+          ref: b85e101c891396986c9202475f249a3444f056f0
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build the offline desktop disk from archivebox:dev
+        id: disk
+        env:
+          ARCHIVEBOX_DEV_DIGEST: ${{ needs.dev.outputs.arm64 }}
+        run: |
+          set -euo pipefail
+          ./build-image.sh "$RUNNER_TEMP/distro" "$RUNNER_TEMP/guest" desktop
+          cd "$RUNNER_TEMP/guest"
+          jq -e --arg image "archivebox/archivebox:dev@$ARCHIVEBOX_DEV_DIGEST" '.image == $image' version.json
+          echo "sha256=$(sha256sum archivebox.erofs | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Unkernel
+          path: ${{ runner.temp }}/guest/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
   verify:
+    needs: guest
     runs-on: windows-latest
     timeout-minutes: 15
     outputs:
@@ -41,7 +94,13 @@ jobs:
           }
           dotnet build ArchiveBox.csproj -c Release -r win-x64 -warnaserror
       - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: Unkernel
+          path: guest
       - run: node build.mjs
+        env:
+          GUEST_SHA256: ${{ needs.guest.outputs.sha256 }}
       # The desktop job launches the extracted public ZIP, including its
       # exact runtime and guest. Never package the test-instrumented directory.
       - uses: actions/upload-artifact@v7
@@ -57,6 +116,7 @@ jobs:
   # in the guest. Keep every plugin output. Each job exports only its sealed
   # snapshot directory, never the server database or browser profile.
   capture:
+    needs: dev
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -69,6 +129,7 @@ jobs:
     steps:
       - name: Archive Hacker News article
         env:
+          IMAGE: ghcr.io/archivebox/archivebox@${{ needs.dev.outputs.amd64 }}
           ARTICLE: ${{ matrix.url }}
         run: |
           mkdir data
@@ -76,7 +137,7 @@ jobs:
           docker run --rm --shm-size=2g -v "$PWD/data:/data" \
             -e PUID=911 -e PGID=911 -e UV_CACHE_DIR=/tmp/uv \
             -e MEGA_ENABLED=true -e OPENTIMESTAMPS_ENABLED=true -e TLSNOTARY_ENABLED=true \
-            archivebox/archivebox@sha256:b6fcad22e8f468f3b5e958b89d5489dfca9c01a4a9e3dbfe79e47b93621269a7 \
+            "$IMAGE" \
             add --depth=0 --tag=hn "$ARTICLE"
           sudo chown -R "$USER" data/archive
           cd data/archive
@@ -157,7 +218,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$file"
           echo "${DIGEST#sha256:}  $file" | sha256sum -c -
           unzip -tq "$file"
-          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs archive.mjs tailnet.mjs embedded.js archivebox.erofs opencode.tar; do
+          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs archive.mjs tailnet.mjs embedded.js archivebox.erofs version.json; do
             unzip -Z1 "$file" "$entry"
           done
       - uses: actions/checkout@v7

@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event) && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,7 +44,7 @@ jobs:
           [[ "$RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" '
             .head_repository.full_name == $repo and .head_branch == "main" and
-            .event == "push" and .path == ".github/workflows/windows.yml"
+            (.event == "push" or .event == "schedule") and .path == ".github/workflows/windows.yml"
           '
           gh run view "$RUN" --json jobs | jq -e '
             any(.jobs[] | select(.name=="build") | .steps[];
@@ -88,7 +88,7 @@ jobs:
           RUN: ${{ github.event.workflow_run.id }}
           GH_REPO: ${{ github.repository }}
         run: |
-          latest=$(gh run list -w windows.yml -b main --event push -L1 --json databaseId --jq '.[0].databaseId')
+          latest=$(gh run list -w windows.yml -b main --json event,databaseId --jq '[.[] | select(.event=="push" or .event=="schedule")][0].databaseId')
           if [[ "$RUN" != "$latest" ]]; then echo "superseded=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/deploy-pages@v5
         if: steps.latest.outputs.superseded != 'true'

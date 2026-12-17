@@ -23,8 +23,6 @@ export BASE_URL="" ALLOWED_HOSTS="127.0.0.1${2:+,$2}" CSRF_TRUSTED_ORIGINS="$1"
 export SERVER_SECURITY_MODE=safe-onedomain-nojsreplay CHROME_PAGE_READY_TIMEOUT_MS=30000
 export SEARCH_BACKEND_ENGINE=ripgrep SEARCH_BACKEND_SONIC_ENABLED=False
 
-# Restore the desktop agent before Django discovers installed apps. Extract
-# inside the guest to preserve template paths and Linux file permissions.
 plugins=(/venv/lib/python*/site-packages/abx_plugins/plugins)
 # Forcing hundreds of offscreen images through the emulated CPU during
 # navigation can starve the page's deferred scripts. Let Chrome load those
@@ -38,9 +36,7 @@ CHROME_ARGS=$(node -p '
 ' "${plugins[0]}/chrome/config.json")
 export CHROME_ARGS
 export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
-sudo -n tar --no-same-owner -xf /mnt/archivebox/opencode.tar -C "${plugins[0]}"
-# The version override in the desktop manifest is specific to these bytes.
-echo "dab85b46f4ea4813da5367997f99a60aab64a2118d58ebf552980e792747436c  $ABXPKG_LIB_DIR/bash/opencode/bin/opencode" | sha256sum --check --status
+# The desktop disk includes the native binary from the same dev image.
 export PATH="$ABXPKG_LIB_DIR/bash/opencode/bin:$PATH"
 export OPENCODE_ENABLED=true
 # Keep the desktop client on the ASGI worker that owns OpenCode. Other

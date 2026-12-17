@@ -26,7 +26,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
-       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+       (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event) &&
         github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     outputs:
@@ -58,7 +58,7 @@ jobs:
             echo 'Waiting for the Windows workflow for this push.'
             exit 0
           fi
-          latest=$(gh run list -w windows.yml -b main --event push -L1 --json databaseId --jq '.[0].databaseId')
+          latest=$(gh run list -w windows.yml -b main --json event,databaseId --jq '[.[] | select(.event=="push" or .event=="schedule")][0].databaseId')
           if [[ -n "$RUN" && "$RUN" != "$latest" ]]; then
             echo 'A newer Windows build supersedes this run.'
             exit 0
@@ -68,7 +68,7 @@ jobs:
           info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN")
           jq -e --arg repo "$GITHUB_REPOSITORY" '
             .head_repository.full_name==$repo and .head_branch=="main" and
-            .event=="push" and .path==".github/workflows/windows.yml"
+            (.event=="push" or .event=="schedule") and .path==".github/workflows/windows.yml"
           ' <<<"$info"
           sha=$(jq -r .head_sha <<<"$info")
           git merge-base --is-ancestor "$sha" HEAD

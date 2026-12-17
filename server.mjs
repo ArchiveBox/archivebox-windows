@@ -98,7 +98,6 @@ async function boot({directory, username = '', password = '', tailnet = false}) 
             '/mnt/archivebox': {fs: {
                 'setup.sh': await readFile(new URL('setup.sh', import.meta.url)),
                 'index.sh': await readFile(new URL('index.sh', import.meta.url)),
-                'opencode.tar': await readFile(new URL('opencode.tar', import.meta.url)),
             }, readOnly:true},
             '/mnt/export': nodeFs(join(data, '.export')),
         },

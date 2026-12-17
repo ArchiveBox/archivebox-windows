@@ -1,6 +1,54 @@
 // Reuse the server's native-app CSS and live monitor. Keep the original
 // form elements, listeners, pollers and CSRF token in the main document.
+function prepareThumbnails() {
+    const shelf = document.querySelector('.stack-browser');
+    if (!shelf || location.hostname !== '127.0.0.1') return;
+
+    // Both card documents display this same saved screenshot. Share the
+    // already requested cover, including its revision, instead of sending
+    // three independent requests through the guest when a stack opens.
+    const cover = document.getElementById('replay-screenshot-cover');
+    if (cover?.src) {
+        for (const frame of shelf.querySelectorAll('iframe[title="screenshot card"], iframe[title="archivewebpage card"]')) {
+            const image = new Image();
+            image.alt = '';
+            image.style.cssText = 'display:block;width:100%;height:100%;object-fit:cover;object-position:top';
+            image.onerror = () => image.replaceWith(frame);
+            image.src = cover.src;
+            frame.replaceWith(image);
+        }
+    }
+
+    // Loading the full reader inside a tiny thumbnail downloads every
+    // illustration and video in the article before the replay can paint.
+    // Use the saved text for the thumbnail only. Keep all viewer links
+    // intact, and let the plugin render older captures without content.txt.
+    const article = shelf.querySelector('[data-output-path="readability/content.html"]');
+    if (!article?.dataset.previewUrl) return;
+    const source = new URL(article.dataset.previewUrl, location.href);
+    if (source.origin !== location.origin || !source.pathname.endsWith('/readability/content.html')) return;
+    source.pathname = source.pathname.replace(/html$/, 'txt');
+    source.searchParams.delete('preview');
+    const previews = [];
+    for (const frame of shelf.querySelectorAll('iframe[title="readability card"]')) {
+        const text = document.createElement('div');
+        text.style.cssText = 'padding:7px 10px;height:100%;overflow:hidden;overflow-wrap:anywhere;white-space:pre-line;text-align:start;font:11px/1.4 Georgia,serif';
+        frame.replaceWith(text);
+        previews.push({frame,text});
+    }
+    if (!previews.length) return;
+    fetch(source, {redirect:'error'}).then(async response => {
+        if (!response.ok || !response.headers.get('content-type')?.startsWith('text/plain')) throw Error();
+        const text = (await response.text()).trim().slice(0,1200);
+        if (!text) throw Error();
+        for (const preview of previews) preview.text.textContent = text;
+    }).catch(() => {
+        for (const {frame,text} of previews) text.replaceWith(frame);
+    });
+}
+
 function prepareArchiveBox() {
+    prepareThumbnails();
     const root = document.documentElement;
     root.classList.add('archivebox-native-app');
     // Both empty states receive width:100% from the results container.

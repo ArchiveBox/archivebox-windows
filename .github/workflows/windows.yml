@@ -80,6 +80,9 @@ jobs:
         with:
           name: Screenshots
           path: screenshots/
+      - name: Verify both new captures and stop the server
+        shell: powershell
+        run: ./.github/windows.ps1 -CheckCapture
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ArchiveBox-Windows-x64

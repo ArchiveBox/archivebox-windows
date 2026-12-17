@@ -1,11 +1,12 @@
+param([switch]$CheckCapture)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 $desktop = [Windows.Automation.AutomationElement]::RootElement
 $tree = [Windows.Automation.TreeScope]::Descendants
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility --remote-debugging-port=9222'
-$process = Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -PassThru
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility'
 $folder = Join-Path $env:LOCALAPPDATA 'ArchiveBox/Server/data'
-New-Item -ItemType Directory -Path screenshots | Out-Null
+$root = "$folder/archive/users"
+$credentials = Join-Path $env:RUNNER_TEMP 'archivebox.xml'
 
 function Find-Control($id, $seconds = 20) {
     $condition = New-Object Windows.Automation.AndCondition(
@@ -39,12 +40,66 @@ function Save-Screen($name) {
     $bitmap.Dispose()
 }
 function Show-Page($name) {
-    node "$PSScriptRoot/gallery.mjs" $name $origin
-    if ($LASTEXITCODE) { throw "Could not display $name" }
+    $condition = New-Object Windows.Automation.PropertyCondition(
+        [Windows.Automation.AutomationElement]::NameProperty, "ArchiveBox gallery $name")
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    while (!$window.FindFirst($tree,$condition)) {
+        if ([DateTime]::UtcNow -gt $deadline) {
+            $documents = New-Object Windows.Automation.PropertyCondition(
+                [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Document)
+            $window.FindAll($tree,$documents) | ForEach-Object { Write-Host "Document:" $_.Current.Name }
+            throw "Could not display $name"
+        }
+        Start-Sleep -Milliseconds 300
+    }
     Save-Screen $name
 }
+
+if ($CheckCapture) {
+    $process = Get-Process -Name ArchiveBox
+    $session = Import-Clixml $credentials
+    Remove-Item $credentials
+    $origin = $session.UserName
+    $headers = @{Authorization="Bearer $($session.GetNetworkCredential().Password)"}
+    # Check both newly captured images as well as the restored gallery. The
+    # snapshot export is written before Chromium has finished its hooks.
+    do {
+        $newImages = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File -Filter 'screenshot.png' |
+            Where-Object { $_.Directory.Name -eq 'screenshot' -and $_.Length -gt 0 })
+        $fresh = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=6" -Headers $headers
+        $complete = @($fresh.items | Where-Object { $_.status -eq 'sealed' })
+        Write-Host "$($complete.Count) sealed snapshots and $($newImages.Count) fresh screenshots"
+        if ($complete.Count -eq 6) {
+            if ($newImages.Count -ne 2) { throw 'Expected two new screenshots from Chromium' }
+            break
+        }
+        Start-Sleep -Seconds 10
+    } while ($true)
+    Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -ArgumentList 'settings' -Wait
+    Invoke-Control 'Stop'
+    $null = $process.WaitForExit(1000)
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    while (!(Find-Control 'Local').Current.IsEnabled -or (Find-Control 'Stop').Current.IsEnabled) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Server did not stop' }
+        Start-Sleep -Seconds 1
+    }
+    if ((Find-Control 'Connection').Current.Name -ne 'Disconnected') { throw 'Expected a disconnected client' }
+    return
+}
+
+New-Item -ItemType Directory -Path screenshots | Out-Null
+# MainWindow reads embedded.js once at construction. Attach the test driver
+# to this invocation only, restoring the exact release file before setup.
+$scriptPath = Resolve-Path 'dist/win-x64/embedded.js'
+$original = [IO.File]::ReadAllBytes($scriptPath)
 try {
+    [IO.File]::AppendAllText($scriptPath, [IO.File]::ReadAllText("$PSScriptRoot/gallery.js"))
+    $process = Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -PassThru
     $null = Find-Control 'Local'
+} finally {
+    [IO.File]::WriteAllBytes($scriptPath, $original)
+}
+try {
     Start-Sleep -Seconds 1
     Save-Screen 'Welcome'
     Invoke-Control 'Local'
@@ -80,7 +135,6 @@ try {
     $headers = @{Authorization="Bearer $($auth.token)"}
     $snapshots = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=5" -Headers $headers
     if (@($snapshots.items | Where-Object { $_.status -eq 'sealed' }).Count -ne 4) { throw 'Expected four sealed snapshots' }
-    $root = "$folder/archive/users"
     $images = @(Get-ChildItem $root -Recurse -File -Filter 'screenshot.png' |
         Where-Object { $_.Directory.Name -eq 'screenshot' -and $_.Length -gt 0 })
     if ($images.Count -ne 4) { throw 'Missing screenshots in the Windows archive' }
@@ -93,7 +147,7 @@ try {
     (Find-Control 'Search').SetFocus()
     [Windows.Forms.SendKeys]::SendWait('{ENTER}')
     Show-Page 'Search'
-    foreach ($screen in 'ForumDL','WACZ') {
+    foreach ($screen in 'ForumDL','WACZ','Outputs') {
         Invoke-Control 'Snapshots'
         Show-Page $screen
     }
@@ -115,29 +169,10 @@ try {
         Start-Sleep -Seconds 4
     } while ($true)
     Save-Screen 'Activity'
-    # Check both newly captured images as well as the restored gallery. The
-    # snapshot export is written before Chromium has finished its hooks.
-    do {
-        $newImages = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File -Filter 'screenshot.png' |
-            Where-Object { $_.Directory.Name -eq 'screenshot' -and $_.Length -gt 0 })
-        $fresh = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=6" -Headers $headers
-        $complete = @($fresh.items | Where-Object { $_.status -eq 'sealed' })
-        Write-Host "$($complete.Count) sealed snapshots and $($newImages.Count) fresh screenshots"
-        if ($complete.Count -eq 6) {
-            if ($newImages.Count -ne 2) { throw 'Expected two new screenshots from Chromium' }
-            break
-        }
-        Start-Sleep -Seconds 10
-    } while ($true)
-    Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -ArgumentList 'settings' -Wait
-    Invoke-Control 'Stop'
-    $null = $process.WaitForExit(1000)
-    $deadline = [DateTime]::UtcNow.AddSeconds(60)
-    while (!(Find-Control 'Local').Current.IsEnabled -or (Find-Control 'Stop').Current.IsEnabled) {
-        if ([DateTime]::UtcNow -gt $deadline) { throw 'Server did not stop' }
-        Start-Sleep -Seconds 1
-    }
-    if ((Find-Control 'Connection').Current.Name -ne 'Disconnected') { throw 'Expected a disconnected client' }
+    # Let Actions preserve the desktop captures as soon as they are ready.
+    # DPAPI protects the temporary token across steps on this same runner.
+    $token = ConvertTo-SecureString $auth.token -AsPlainText -Force
+    [pscredential]::new($origin,$token) | Export-Clixml $credentials
 } catch {
     Save-Screen 'Failure'
     Get-EventLog -LogName Application -Source '.NET Runtime' -Newest 2 -ErrorAction SilentlyContinue | Format-List Message

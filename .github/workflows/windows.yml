@@ -1,9 +1,52 @@
 name: Windows
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  # Capture the public pages concurrently with the exact ArchiveBox release
+  # in the guest. Keep every plugin output. Each job exports only its sealed
+  # snapshot directory, never the server database or browser profile.
+  capture:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        url:
+          - https://www.fast.ai/posts/2026-12-09-problem-finding/
+          - https://www.standingpad.org/posts/2026/12/reflections-on-xkcd-s-internet-friends/
+          - https://news.ycombinator.com/item?id=50900902
+          - https://www.jonashietala.se/blog/2026/12/14/pixel_art_for_an_incompetent_artist/
+    steps:
+      - name: Archive Hacker News article
+        env:
+          ARTICLE: ${{ matrix.url }}
+        run: |
+          mkdir data
+          sudo chown 911:911 data
+          docker run --rm --shm-size=2g -v "$PWD/data:/data" \
+            -e PUID=911 -e PGID=911 -e UV_CACHE_DIR=/tmp/uv \
+            -e MEGA_ENABLED=true -e OPENTIMESTAMPS_ENABLED=true -e TLSNOTARY_ENABLED=true \
+            archivebox/archivebox@sha256:b6fcad22e8f468f3b5e958b89d5489dfca9c01a4a9e3dbfe79e47b93621269a7 \
+            add --depth=0 --tag=hn "$ARTICLE"
+          sudo chown -R "$USER" data/archive
+          cd data/archive
+          for snapshot in users/*/snapshots/*/*/*; do
+            jq -es 'any(.[]; .type=="Snapshot" and .status=="sealed")' "$snapshot/index.jsonl"
+            test -s "$snapshot/screenshot/screenshot.png"
+            test -s "$snapshot/readability/content.html"
+          done
+          tar -cf "$RUNNER_TEMP/${{ strategy.job-index }}.tar" users/*/snapshots
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: article-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/${{ strategy.job-index }}.tar
+          retention-days: 1
   build:
+    needs: capture
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -15,6 +58,20 @@ jobs:
           dotnet-version: '10.0.x'
       - run: npm ci --ignore-scripts
       - run: node build.mjs
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: article-*
+          path: articles
+          merge-multiple: true
+      - name: Restore snapshots to the Windows archive
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:LOCALAPPDATA 'ArchiveBox/Server/data/archive'
+          New-Item -ItemType Directory -Path $folder -Force | Out-Null
+          foreach ($file in Get-ChildItem articles/*.tar) {
+              tar -xf $file.FullName -C $folder
+              if ($LASTEXITCODE) { throw "Could not restore $file" }
+          }
       - name: Start ArchiveBox and open Snapshots
         shell: powershell
         run: ./.github/windows.ps1

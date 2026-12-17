@@ -35,8 +35,18 @@ if [ ! -f index.sqlite3 ] || [ "$(cat .archivebox_version 2>/dev/null || true)" 
         echo "Create an administrator for this collection." >&2
         exit 1
     fi
+    # A restored Windows archive can contain complete snapshot exports
+    # without a VM disk. Only rescan those on initial collection creation.
+    restore=false
+    if [ ! -e index.sqlite3 ] && compgen -G 'archive/users/*/snapshots/*/*/*/index.jsonl' > /dev/null; then
+        restore=true
+    fi
     ADMIN_USERNAME="$username" ADMIN_PASSWORD="$password" archivebox init
     unset username password
+    if $restore; then
+        echo 'ARCHIVEBOX_STARTUP Restoring snapshots…'
+        archivebox update --rescan --migrate-only
+    fi
     printf '%s\n' "$version" > .archivebox_version
 fi
 echo 'ARCHIVEBOX_STARTUP Starting ArchiveBox…'

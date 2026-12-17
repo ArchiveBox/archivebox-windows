@@ -73,54 +73,17 @@ try {
     Start-Sleep -Seconds 10
     . "$PSScriptRoot/drop.ps1"
 
-    # Populate this installation through its real API and capture live output.
-    # Never publish the temporary password, API key or browser profile.
+    # Assert that the VM imported the full results, not just URL records.
     $login = @{username='archivist';password=$password} | ConvertTo-Json
     $auth = Invoke-RestMethod -Method Post -Uri "${origin}api/v1/auth/get_api_token" -ContentType 'application/json' -Body $login
     if (!$auth.success) { throw 'Could not sign in to the guest' }
     $headers = @{Authorization="Bearer $($auth.token)"}
-    function Save-Links($urls, $plugins) {
-        $linksToSave = @{urls=@($urls); tag='hn'; plugins=$plugins} | ConvertTo-Json
-        $crawl = Invoke-RestMethod -Method Post -Uri "${origin}api/v1/cli/add" -ContentType 'application/json' -Headers $headers -Body $linksToSave
-        if (!$crawl.success -or $crawl.result.queued_urls.Count -ne $urls.Count) { throw 'Unexpected crawl queue' }
-    }
-
-    # Pin the articles we picked from Hacker News so a new top story can't
-    # silently replace the Windows gallery or the UI assertions on the next build.
-    $articles = @(
-        'https://www.fast.ai/posts/2026-12-09-problem-finding/'
-        'https://www.standingpad.org/posts/2026/12/reflections-on-xkcd-s-internet-friends/'
-        'https://news.ycombinator.com/item?id=50900902'
-        'https://www.jonashietala.se/blog/2026/12/14/pixel_art_for_an_incompetent_artist/'
-    )
-    $root = "$folder/archive/users/archivist/snapshots"
-    # Run one browser crawl at a time so each plugin gets its own extension
-    # profile and the same CPU budget it receives when launched interactively.
-    function Capture($urls, $plugins, $total) {
-        Save-Links $urls $plugins
-        if ($total -eq 2) {
-            Invoke-Control 'Activity'
-            Start-Sleep -Seconds 12
-            Save-Screen 'Activity'
-        }
-        $deadline = [DateTime]::UtcNow.AddMinutes(6)
-        do {
-            $images = @(Get-ChildItem $root -Recurse -File -Filter 'screenshot.png' -ErrorAction SilentlyContinue |
-                Where-Object { $_.Directory.Name -eq 'screenshot' -and $_.Length -gt 0 })
-            $snapshots = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=5" -Headers $headers
-            $sealed = @($snapshots.items | Where-Object { $_.status -eq 'sealed' })
-            Write-Host "Sealed $($sealed.Count) of $total, $($images.Count) screenshots"
-            if ($sealed.Count -eq $total) {
-                if ($images.Count -ne $total) { throw 'Missing screenshot in the Windows archive' }
-                break
-            }
-            if ([DateTime]::UtcNow -gt $deadline) { throw 'Expected a sealed snapshot for each article' }
-            Start-Sleep -Seconds 5
-        } while ($true)
-    }
-    Capture $articles[0..1] 'title,screenshot,favicon' 2
-    Capture @($articles[2]) 'forumdl,title,screenshot' 3
-    Capture @($articles[3]) 'archivewebpage,title,screenshot' 4
+    $snapshots = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=5" -Headers $headers
+    if (@($snapshots.items | Where-Object { $_.status -eq 'sealed' }).Count -ne 4) { throw 'Expected four sealed snapshots' }
+    $root = "$folder/archive/users"
+    $images = @(Get-ChildItem $root -Recurse -File -Filter 'screenshot.png' |
+        Where-Object { $_.Directory.Name -eq 'screenshot' -and $_.Length -gt 0 })
+    if ($images.Count -ne 4) { throw 'Missing screenshots in the Windows archive' }
     foreach ($file in 'forum.jsonl','archivewebpage.wacz') {
         if (!(Get-ChildItem $root -Recurse -File -Filter $file | Where-Object { $_.Length -gt 0 })) { throw "Missing $file" }
     }
@@ -136,6 +99,36 @@ try {
     }
     Invoke-Control 'AIAgent'
     Show-Page 'Agent'
+
+    # Verify a new crawl writes directly through to Explorer, with the same
+    # unfiltered plugin selection as the app's Add URLs page.
+    $links = @{urls=@('https://www.freebsd.org/releases/15.2R/relnotes/','https://archivebox.io/'); tag='software'} | ConvertTo-Json
+    $crawl = Invoke-RestMethod -Method Post -Uri "${origin}api/v1/cli/add" -ContentType 'application/json' -Headers $headers -Body $links
+    if (!$crawl.success -or $crawl.result.queued_urls.Count -ne 2) { throw 'Expected two queued URLs' }
+    Invoke-Control 'Activity'
+    $deadline = [DateTime]::UtcNow.AddMinutes(6)
+    do {
+        $written = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File -Filter 'index.jsonl' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Length -gt 0 })
+        if ($written.Count -ge 1) { break }
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Missing new Windows snapshot files' }
+        Start-Sleep -Seconds 4
+    } while ($true)
+    Save-Screen 'Activity'
+    # Check both newly captured images as well as the restored gallery. The
+    # snapshot export is written before Chromium has finished its hooks.
+    do {
+        $newImages = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File -Filter 'screenshot.png' |
+            Where-Object { $_.Directory.Name -eq 'screenshot' -and $_.Length -gt 0 })
+        $fresh = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=6" -Headers $headers
+        $complete = @($fresh.items | Where-Object { $_.status -eq 'sealed' })
+        Write-Host "$($complete.Count) sealed snapshots and $($newImages.Count) fresh screenshots"
+        if ($complete.Count -eq 6) {
+            if ($newImages.Count -ne 2) { throw 'Expected two new screenshots from Chromium' }
+            break
+        }
+        Start-Sleep -Seconds 10
+    } while ($true)
     Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -ArgumentList 'settings' -Wait
     Invoke-Control 'Stop'
     $null = $process.WaitForExit(1000)

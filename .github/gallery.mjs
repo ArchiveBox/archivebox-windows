@@ -47,7 +47,11 @@ try {
             const replay = f => f.url().includes('/replay/w/');
             const frame = page.frames().find(replay) || await page.waitForEvent('framenavigated', replay);
             await frame.locator('h1').filter({hasText:/Pixel art for an incompetent artist/i}).first().waitFor();
-            await frame.waitForFunction(() => Array.from(document.images).some(i => i.naturalWidth > 400));
+            // Both halves of the comparison slider decode progressively.
+            // naturalWidth is available before the city has finished painting.
+            for (const name of ['slider_today.png', 'slider_new.png']) {
+                await frame.locator(`img[src*="${name}"]`).first().evaluate(image => image.decode());
+            }
         }
         await page.mouse.move(0, 0);
     }

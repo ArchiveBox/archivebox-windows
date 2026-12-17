@@ -100,7 +100,7 @@ if ($Stage -eq 'Capture') {
             foreach ($image in $newImages) {
                 $png = [Drawing.Bitmap]::new($image.FullName)
                 try {
-                    if (!$png.Width -or !$png.Height) { throw 'Invalid Chromium screenshot' }
+                    if ($png.Width -ne 1440 -or $png.Height -ne 900) { throw 'Invalid Chromium screenshot dimensions' }
                     Write-Host "Decoded $($png.Width)x$($png.Height) screenshot"
                 } finally { $png.Dispose() }
                 $index = Join-Path $image.Directory.Parent.FullName 'index.jsonl'

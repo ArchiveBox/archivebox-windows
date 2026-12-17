@@ -50,3 +50,20 @@ await bundle('archivebox.erofs',
     'c43b6cc2e79bf0c42de968040672c389170bb4f60a3f28e68e8550134eb991e8');
 await bundle('NODE-LICENSE.txt','https://raw.githubusercontent.com/nodejs/node/v26.5.0/LICENSE',
     '148eacf7863ef4329224a29398623077200a27194aa075569faf4a0a85566ca5');
+
+// Live ships the native OpenCode executable, but omits its Django plugin.
+// Match the installed abx-plugins version and send only those two directories
+// over 9p, so startup needs neither a package manager nor a network download.
+const plugins = 'abx_plugins-1.14.1';
+const source = plugins + '.tar.gz';
+await bundle(source,
+    'https://files.pythonhosted.org/packages/46/4c/b9bc0f3a88dea80a032e2fa65b86532bc4d0507a290f94eb9da14e82e9bd/' + source,
+    '3219ccdd2ddfb8435bdf00ceb02215b3f3adcc842a8664663468fe5be95c9fcb');
+const stage = join(out, plugins);
+await mkdir(stage, {recursive:true});
+const folders = ['opencode', 'opencode_providers'];
+execFileSync('tar', ['-xzf', join(out, source), '-C', stage, '--strip-components', '3',
+    ...folders.map(name => plugins + '/abx_plugins/plugins/' + name)]);
+execFileSync('tar', ['-cf', join(out, 'opencode.tar'), '-C', stage, ...folders]);
+await rm(stage, {recursive:true});
+await rm(join(out, source));

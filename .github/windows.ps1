@@ -48,19 +48,27 @@ try {
         if ($state -like '*archivist*' -and (Test-Path "$folder/index.sqlite3")) { break }
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Local connection failed' }
     } while ($true)
-    Start-Sleep -Seconds 6
+    Start-Sleep -Seconds 10
     Save-Screen 'Snapshots'
     if (!(Test-Path "$folder/archive/users")) { throw 'Missing Windows archive' }
+    . "$PSScriptRoot/drop.ps1"
+    Invoke-Control 'Activity'
+    Start-Sleep -Seconds 10
+    Save-Screen 'Activity'
+    Invoke-Control 'AIAgent'
+    Start-Sleep -Seconds 12
+    Save-Screen 'Agent'
     Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -ArgumentList 'settings' -Wait
+    Start-Sleep -Seconds 1
+    Save-Screen 'Settings'
     Invoke-Control 'Stop'
     $null = $process.WaitForExit(1000)
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
-    while ((Find-Control 'Stop').Current.IsEnabled) {
+    while (!(Find-Control 'Local').Current.IsEnabled -or (Find-Control 'Stop').Current.IsEnabled) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Server did not stop' }
         Start-Sleep -Seconds 1
     }
     if ((Find-Control 'Connection').Current.Name -ne 'Disconnected') { throw 'Expected a disconnected client' }
-    Save-Screen 'Settings'
 } catch {
     Save-Screen 'Failure'
     Get-EventLog -LogName Application -Source '.NET Runtime' -Newest 2 -ErrorAction SilentlyContinue | Format-List Message

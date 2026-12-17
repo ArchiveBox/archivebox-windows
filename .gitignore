@@ -6,3 +6,6 @@ dist/
 *.img
 *.user
 .vs/
+
+_site/
+screenshots/

@@ -12,6 +12,12 @@ export BASE_URL="" ALLOWED_HOSTS=127.0.0.1 CSRF_TRUSTED_ORIGINS="$1"
 export SERVER_SECURITY_MODE=safe-onedomain-nojsreplay CHROME_PAGE_READY_TIMEOUT_MS=30000
 export SEARCH_BACKEND_ENGINE=ripgrep SEARCH_BACKEND_SONIC_ENABLED=False
 
+# Restore the desktop agent before Django discovers installed apps. Extract
+# inside the guest to preserve template paths and Linux file permissions.
+plugins=(/venv/lib/python*/site-packages/abx_plugins/plugins)
+sudo -n tar --no-same-owner -xf /mnt/archivebox/opencode.tar -C "${plugins[0]}"
+export OPENCODE_ENABLED=true
+
 # The packaged root is from ArchiveBox Live, but every user initializes an
 # independent index. Never install the public demo accounts or its API key.
 version=$(cat /opt/archivebox/version)

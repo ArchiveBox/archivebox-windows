@@ -1,8 +1,18 @@
 // Reuse the server's native-app CSS and live monitor. Keep the original
 // form elements, listeners, pollers and CSRF token in the main document.
-(() => {
+function prepareArchiveBox() {
     const root = document.documentElement;
-    root.classList.add('archivebox-native-app', 'archivebox-native-mobile');
+    root.classList.add('archivebox-native-app');
+    // Both empty states receive width:100% from the results container.
+    // Include the server's 18/24 px padding in that width at every zoom.
+    const style = document.createElement('style');
+    style.textContent = `
+        #changelist-form .results:is(.library-empty,.search-empty-state) {
+            box-sizing:border-box; max-width:100%; overflow-wrap:anywhere;
+        }
+        #changelist-form .library-empty h2 { background:none; color:inherit; }
+    `;
+    document.head.append(style);
     const monitor = document.getElementById('progress-monitor');
     if (location.pathname === '/admin/' && location.hash === '#activity' && monitor) {
         root.classList.add('archivebox-native-activity');
@@ -34,4 +44,7 @@
         fit();
         window.addEventListener('resize', fit);
     }
-})();
+}
+if (window === window.top && ['http:', 'https:'].includes(location.protocol)) {
+    document.addEventListener('DOMContentLoaded', prepareArchiveBox, {once:true});
+}

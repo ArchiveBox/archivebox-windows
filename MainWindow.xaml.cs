@@ -92,9 +92,10 @@ public partial class MainWindow : Window
             row.Children.Add(new TextBlock {Text = glyph, Width = 32, FontSize = 16,
                 FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), VerticalAlignment = VerticalAlignment.Center});
             row.Children.Add(new TextBlock {Text = name});
-            var button = new Button {Content = row, Tag = path, MinHeight = 38, HorizontalContentAlignment = HorizontalAlignment.Left,
+            var button = new Button {HorizontalAlignment = HorizontalAlignment.Stretch, Content = row, Tag = path, MinHeight = 38, HorizontalContentAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0,1,0,1), Padding = new Thickness(12,4,4,4), BorderThickness = new Thickness(0), Background = Brushes.Transparent};
             AutomationProperties.SetName(button, name);
+            AutomationProperties.SetAutomationId(button, name.Replace(" ", ""));
             button.Click += (_,_) => { if (path.StartsWith("https://")) Launch(new Uri(path)); else Navigate(path); };
             Navigation.Children.Add(button);
         }
@@ -286,11 +287,10 @@ public partial class MainWindow : Window
             if (Internal(uri)) core.Navigate(uri.AbsoluteUri); else Launch(uri);
         };
         core.HistoryChanged += (_,_) => UpdateState();
-        core.DOMContentLoaded += async (_,_) => {
-            if (web?.CoreWebView2 != core || !Internal(new Uri(core.Source))) return;
-            try { await core.ExecuteScriptAsync(script); }
-            catch (InvalidOperationException) when (web?.CoreWebView2 != core) { }
-        };
+        // Install the layout before the first navigation, including slow
+        // pages where a native DOM callback arrives after the first paint.
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
+        web.AllowExternalDrop = true;
         core.NavigationCompleted += (_,e) => {
             if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && web?.CoreWebView2 == core)
             {

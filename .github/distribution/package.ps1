@@ -16,6 +16,10 @@ if ($Store) {
     $manifest.Package.Identity.Name = $env:WINDOWS_PACKAGE_NAME
     $manifest.Package.Identity.Publisher = $env:WINDOWS_PUBLISHER
     $manifest.Package.Properties.PublisherDisplayName = $env:WINDOWS_PUBLISHER_DISPLAY_NAME
+} else {
+    # Windows reserves this OID for unsigned test installations. Such a
+    # package can never replace a user's signed Store installation.
+    $manifest.Package.Identity.Publisher += ', OID.2.25.311729368913984317654407730594956997722=1'
 }
 $manifest.Save("$root/AppxManifest.xml")
 Add-Type -AssemblyName System.Drawing

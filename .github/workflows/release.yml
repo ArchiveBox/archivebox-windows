@@ -164,6 +164,10 @@ jobs:
         shell: pwsh
         run: |
           ./.github/distribution/package.ps1 -Version '${{ needs.source.outputs.version }}.0' -Store:$('${{ needs.source.outputs.store }}' -eq 'true')
+      - name: Install the development MSIX, launch from Start and verify persistence
+        if: needs.source.outputs.store != 'true'
+        shell: powershell
+        run: ./.github/distribution/install.ps1
       - name: Save the package with the registered Store identity
         if: needs.source.outputs.store == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

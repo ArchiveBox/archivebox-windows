@@ -16,7 +16,8 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: windows-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # Manual URL measurements have separate artifacts and never publish.
+  group: windows-${{ inputs.url && github.run_id || github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

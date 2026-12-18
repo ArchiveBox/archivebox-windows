@@ -88,15 +88,24 @@ if (window === top && location.hostname === '127.0.0.1') {
                 // reopening the same WACZ aborts in-flight range requests.
                 await wait(() => toggle.getAttribute('aria-expanded') === 'true');
                 if (group.getAttribute('aria-expanded') === 'true') group.click();
+                // Each cover renders in its own document. Readability also
+                // sandboxes the article, so verify its actual frame request
+                // and check the saved HTML without accessing the sandbox.
+                const card = name => document.querySelector(`.stack-cover iframe[title="${name} card"]`)?.contentDocument;
+                const reader = await wait(() => {
+                    const frame = card('readability')?.querySelector('iframe')?.contentDocument?.querySelector('#reader');
+                    if (frame?.offsetWidth && frame.ownerDocument.defaultView.performance.getEntriesByName(frame.src)
+                        .some(entry => entry.initiatorType === 'iframe' && entry.responseEnd > 0)) return frame;
+                });
+                const saved = await fetch(reader.src, {mode: 'same-origin', cache: 'force-cache'});
+                if (!saved.ok || !(await saved.text()).includes('Prototypes')) throw new Error('Missing saved article text');
+                const visibleImages = doc => [...(doc?.images || [])].filter(img => img.complete && img.naturalWidth > 0 && img.offsetWidth);
                 await wait(() => {
                     const covers = document.querySelectorAll('.stack-cover');
-                    const responses = document.querySelector('.stack-cover iframe[title="responses card"]')?.contentDocument;
-                    const chrome = document.querySelector('.stack-cover iframe[title="chrome card"]')?.contentDocument;
                     return covers.length === 6 && [...covers].every(c => !c.querySelector('.stack-no-output')) &&
-                        document.querySelector('.output-stack-article_text').innerText.includes('Prototypes') &&
-                        [...document.querySelectorAll('.stack-cover img')].filter(img => img.naturalWidth > 0).length >= 2 &&
-                        [...(responses?.images || [])].filter(img => img.complete && img.naturalWidth > 0 && img.offsetWidth).length >= 9 &&
-                        chrome?.querySelector('iframe')?.contentDocument?.body?.innerText.includes('Capture timeline');
+                        visibleImages(card('archivewebpage')).length && visibleImages(card('screenshot')).length &&
+                        visibleImages(card('responses')).length >= 9 &&
+                        card('chrome')?.querySelector('iframe')?.contentDocument?.body?.innerText.includes('Capture timeline');
                 });
                 sessionStorage.removeItem('gallery');
                 await ready('Outputs');

@@ -1,0 +1,23 @@
+.github/workflows/windows.yml
+  s_cbdca2b452bda0::t_1061270f2264df 8-11,162-165,200
+.github/verify-index.mjs
+  s_cbdca2b452bda0::t_0dcecbd7eba07f 11-14,16-26,43,49
+.github/windows.ps1
+  s_cbdca2b452bda0::t_1061270f2264df 10-16,72,79,82-85,101-111,132,157,293-294,297-299,341,344
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f46cc4c054dbaa622b02c355941e6bc1913a5b65",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

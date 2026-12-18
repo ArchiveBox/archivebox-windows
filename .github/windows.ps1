@@ -7,6 +7,13 @@ $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility'
 $folder = Join-Path $env:LOCALAPPDATA 'ArchiveBox/Server/data'
 $root = "$folder/archive/users"
 $credentials = Join-Path $env:RUNNER_TEMP 'archivebox.xml'
+$urls = @('https://www.freebsd.org/releases/15.2R/relnotes/', 'https://archivebox.io/')
+if ($env:ARCHIVEBOX_TEST_URL) {
+    $article = [uri]$env:ARCHIVEBOX_TEST_URL
+    if ($article.Scheme -ne 'https' -or !$article.Host -or $article.UserInfo) { throw 'Expected a public HTTPS URL' }
+    $urls = @($env:ARCHIVEBOX_TEST_URL)
+}
+$expected = 4 + $urls.Count
 
 function Find-Control($id, $seconds = 20) {
     $condition = New-Object Windows.Automation.AndCondition(
@@ -62,16 +69,20 @@ if ($Stage -eq 'Capture') {
     $origin = $session.UserName
     $headers = @{Authorization="Bearer $($session.GetNetworkCredential().Password)"}
 
-    # Check the tray workflow while both captures run. A hidden WPF
+    # Check the tray workflow while the crawl runs. A hidden WPF
     # window must leave the original session and server running.
     Invoke-Control 'AddURLs'
     if (!$process.CloseMainWindow()) { throw 'Could not close ArchiveBox to the tray' }
     $process.Refresh()
     $last = ''
     $progress = [Diagnostics.Stopwatch]::StartNew()
+    $latencies = @()
     do {
         if ($process.HasExited) { throw 'ArchiveBox quit during capture' }
-        $fresh = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=6" -Headers $headers -TimeoutSec 60
+        # Measure the existing requests, without creating more load in the VM.
+        $request = [Diagnostics.Stopwatch]::StartNew()
+        $fresh = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=$expected" -Headers $headers -TimeoutSec 60
+        $latencies += $request.ElapsedMilliseconds
         $complete = @($fresh.items | Where-Object { $_.status -eq 'sealed' })
         $files = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File | Where-Object { $_.Length -gt 0 })
         $newImages = @($files | Where-Object { $_.Name -eq 'screenshot.png' -and $_.Directory.Name -eq 'screenshot' })
@@ -87,7 +98,17 @@ if ($Stage -eq 'Capture') {
             $last = $current
             $progress.Restart()
         }
-        if ($complete.Count -eq 6) {
+        if ($complete.Count -eq $expected) {
+            # GetTimestamp uses the Windows performance counter across the
+            # gallery and capture processes. Include all setup after Add.
+            $ticks = [Diagnostics.Stopwatch]::GetTimestamp() - [long]$env:ARCHIVEBOX_ADD_START
+            $elapsed = [math]::Round($ticks / [Diagnostics.Stopwatch]::Frequency, 1)
+            $sorted = @($latencies | Sort-Object)
+            Write-Host "Add to observed seal: $elapsed s for $($urls.Count) URL(s)"
+            foreach ($p in 50,95,100) {
+                $rank = [int][math]::Ceiling($sorted.Count * $p / 100) - 1
+                Write-Host "Snapshots API p${p}: $($sorted[$rank]) ms ($($sorted.Count) samples)"
+            }
             foreach ($index in Get-ChildItem "$root/archivist/snapshots/*/*/*/index.jsonl") {
                 # Report the browser hooks for each URL. A sealed snapshot
                 # can still contain a failed navigation or screenshot.
@@ -108,7 +129,7 @@ if ($Stage -eq 'Capture') {
             }
             $process.Refresh()
             if ($process.HasExited -or $process.MainWindowHandle -ne [IntPtr]::Zero) { throw 'ArchiveBox did not stay in the tray' }
-            if ($newImages.Count -ne 2) { throw 'Expected two new screenshots from Chromium' }
+            if ($newImages.Count -ne $urls.Count) { throw 'Expected a new Chromium screenshot for every URL' }
             foreach ($image in $newImages) {
                 $png = [Drawing.Bitmap]::new($image.FullName)
                 try {
@@ -133,7 +154,7 @@ if ($Stage -eq 'Stop') {
     # Keep a handle open so .NET can read the exit code after node exits.
     $null = $vm.Handle
     Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -ArgumentList 'settings' -Wait
-    # A new collection has now been running through both real captures.
+    # A new collection has now been running through the real crawl.
     # Only an explicit export may create or replace a Windows SQLite file.
     $index = [IO.Path]::GetFullPath((Join-Path $folder 'index.sqlite3'))
     if (Test-Path $index) { throw 'Unexpected automatic index export' }
@@ -269,10 +290,13 @@ try {
 
     # Verify a new crawl writes directly through to Explorer, with the same
     # unfiltered plugin selection as the app's Add URLs page.
-    $links = @{urls=@('https://www.freebsd.org/releases/15.2R/relnotes/','https://archivebox.io/'); tag='software'} | ConvertTo-Json
+    $links = @{urls=$urls; tag='software'} | ConvertTo-Json
+    $started = [Diagnostics.Stopwatch]::GetTimestamp()
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $crawl = Invoke-RestMethod -Method Post -Uri "${origin}api/v1/cli/add" -ContentType 'application/json' -Headers $headers -Body $links
-    if (!$crawl.success -or $crawl.result.queued_urls.Count -ne 2) { throw 'Expected two queued URLs' }
+    Write-Host "Add accepted: $($timer.ElapsedMilliseconds) ms"
+    if (!$crawl.success -or $crawl.result.queued_urls.Count -ne $urls.Count) { throw 'Expected all URLs to be queued' }
+    "ARCHIVEBOX_ADD_START=$started" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
     # Wait for Chrome to start before subscribing to Activity's stream of
     # live frames. Actual archive writes are the readiness signal.
     $setupFiles = 0
@@ -314,8 +338,10 @@ try {
         throw "Crawl did not use the bundled ArchiveWeb.page extension: $($extension.unpacked_path)"
     }
     Write-Host "Using bundled extension $($extension.unpacked_path)"
+    $activity = [Diagnostics.Stopwatch]::StartNew()
     Invoke-Control 'Activity'
     Show-Page 'Activity'
+    Write-Host "Activity open and rendered: $($activity.ElapsedMilliseconds) ms"
     # Let Actions preserve the desktop captures as soon as they are ready.
     # DPAPI protects the temporary token across steps on this same runner.
     $token = ConvertTo-SecureString $auth.token -AsPlainText -Force

@@ -8,9 +8,22 @@ const db = new DatabaseSync(process.argv[2], {readOnly:true});
 try {
     assert.equal(db.prepare('PRAGMA quick_check').get().quick_check, 'ok');
     const urls = db.prepare("SELECT url FROM core_snapshot WHERE status = 'sealed'").all().map(row => row.url);
-    assert.equal(urls.length, 6);
-    for (const url of ['https://www.freebsd.org/releases/15.2R/relnotes/', 'https://archivebox.io/'])
+    const requested = process.env.ARCHIVEBOX_TEST_URL ? [process.env.ARCHIVEBOX_TEST_URL] :
+        ['https://www.freebsd.org/releases/15.2R/relnotes/', 'https://archivebox.io/'];
+    assert.equal(urls.length, 4 + requested.length);
+    for (const url of requested) {
         assert(urls.includes(url), 'Missing snapshot ' + url);
+        // Read final results rather than counting repeated updates in JSONL.
+        // A zero exit code alone doesn't mean a plugin saved anything.
+        const results = db.prepare(`
+            SELECT r.plugin, r.hook_name, r.status, r.output_size
+            FROM core_archiveresult r JOIN core_snapshot s ON s.id = r.snapshot_id
+            WHERE s.url = ? ORDER BY r.start_ts
+        `).all(url);
+        for (const row of results)
+            console.log('ArchiveResult', new URL(url).hostname, row.plugin, row.hook_name, row.status, row.output_size);
+        assert(results.some(r => r.plugin === 'screenshot' && r.status === 'succeeded'), url);
+    }
     // Use guest process timestamps so host polling and screenshot uploads
     // don't get charged to hooks. Arguments may contain credentials.
     const hooks = db.prepare(`
@@ -27,13 +40,13 @@ try {
     // entire Windows copy so overlapping append writes cannot go unnoticed.
     const cwd = dirname(process.argv[2]);
     const indexes = globSync('archive/users/archivist/snapshots/*/*/*/index.jsonl', {cwd});
-    assert.equal(indexes.length, 2);
+    assert.equal(indexes.length, requested.length);
     for (const file of indexes) {
         const records = readFileSync(join(cwd, file), 'utf8').trimEnd().split('\n').map(line => JSON.parse(line));
         assert(records.some(r => r.type === 'Snapshot' && r.status === 'sealed'), file);
         assert(records.some(r => r.type === 'ArchiveResult' && r.plugin === 'screenshot' && r.status === 'succeeded'), file);
     }
-    console.log('Verified the Windows SQLite export and both fresh URLs.');
+    console.log('Verified the Windows SQLite export and all fresh URLs.');
 } finally {
     db.close();
 }

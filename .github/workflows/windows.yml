@@ -5,6 +5,10 @@ on:
     paths-ignore: ['site/**', '.github/distribution/**', '.github/workflows/release.yml', '.github/pages/**', '.github/workflows/pages.yml', 'README.md']
   pull_request:
   workflow_dispatch:
+    inputs:
+      url:
+        description: Time one public URL in the packaged app
+        type: string
   # Follow promoted server builds even when the WPF client hasn't changed.
   schedule:
     - cron: '31 4,16 * * *'
@@ -155,6 +159,10 @@ jobs:
   build:
     needs: [verify, capture]
     runs-on: windows-latest
+    # Only manual measurements take a URL. Push and scheduled releases
+    # always exercise the two standard pages together.
+    env:
+      ARCHIVEBOX_TEST_URL: ${{ inputs.url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -189,7 +197,7 @@ jobs:
           retention-days: 90
       # Bound stalls by actual capture progress in the guest. Gallery setup,
       # plugin work and shutdown must not consume one another's budget.
-      - name: Verify both fresh captures and decode their screenshots
+      - name: Verify fresh captures and decode their screenshots
         shell: powershell
         run: ./.github/windows.ps1 -Stage Capture
       - name: Export the index on demand, stop the server and verify SQLite

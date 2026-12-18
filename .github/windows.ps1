@@ -305,6 +305,15 @@ try {
         Start-Sleep -Seconds 4
     } while ($true)
     Write-Host "Add URLs to first Windows snapshot file: $($timer.ElapsedMilliseconds) ms"
+    # A successful capture alone can't tell whether the VM prepared a new
+    # copy in the persona directory. Check the actual path Chrome was given.
+    $selection = @(Get-ChildItem "$root/archivist/crawls" -Recurse -File -Filter 'archivewebpage.extension.json')
+    if ($selection.Count -ne 1) { throw 'Expected one ArchiveWeb.page selection for the fresh crawl' }
+    $extension = Get-Content -Raw -LiteralPath $selection[0].FullName | ConvertFrom-Json
+    if ($extension.unpacked_path -cnotmatch '^/opt/archivebox/lib/chromewebstore/\.archivewebpage/[^/]+$') {
+        throw "Crawl did not use the bundled ArchiveWeb.page extension: $($extension.unpacked_path)"
+    }
+    Write-Host "Using bundled extension $($extension.unpacked_path)"
     Invoke-Control 'Activity'
     Show-Page 'Activity'
     # Let Actions preserve the desktop captures as soon as they are ready.

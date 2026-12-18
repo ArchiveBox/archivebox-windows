@@ -23,9 +23,11 @@ function prepareThumbnails() {
     // illustration and video in the article before the replay can paint.
     // Use the saved text for the thumbnail only. Keep all viewer links
     // intact, and let the plugin render older captures without content.txt.
-    const article = shelf.querySelector('[data-output-path="readability/content.html"]');
-    if (!article?.dataset.previewUrl) return;
-    const source = new URL(article.dataset.previewUrl, location.href);
+    // Preview links open the article viewer. Only the download link points
+    // at the saved file, alongside the plain text from the same snapshot.
+    const article = shelf.querySelector('[data-output-path="readability/content.html"] a[download]');
+    if (!article?.href) return;
+    const source = new URL(article.href);
     if (source.origin !== location.origin || !source.pathname.endsWith('/readability/content.html')) return;
     source.pathname = source.pathname.replace(/html$/, 'txt');
     source.searchParams.delete('preview');

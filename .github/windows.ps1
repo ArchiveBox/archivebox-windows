@@ -270,6 +270,7 @@ try {
     # Verify a new crawl writes directly through to Explorer, with the same
     # unfiltered plugin selection as the app's Add URLs page.
     $links = @{urls=@('https://www.freebsd.org/releases/15.2R/relnotes/','https://archivebox.io/'); tag='software'} | ConvertTo-Json
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $crawl = Invoke-RestMethod -Method Post -Uri "${origin}api/v1/cli/add" -ContentType 'application/json' -Headers $headers -Body $links
     if (!$crawl.success -or $crawl.result.queued_urls.Count -ne 2) { throw 'Expected two queued URLs' }
     # Wait for Chrome to start before subscribing to Activity's stream of
@@ -303,6 +304,7 @@ try {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Missing new Windows snapshot files' }
         Start-Sleep -Seconds 4
     } while ($true)
+    Write-Host "Add URLs to first Windows snapshot file: $($timer.ElapsedMilliseconds) ms"
     Invoke-Control 'Activity'
     Show-Page 'Activity'
     # Let Actions preserve the desktop captures as soon as they are ready.

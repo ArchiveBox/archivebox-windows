@@ -35,7 +35,9 @@ umount /run/drive
 # O_APPEND. With writeback enabled mergerfs clears that flag and the
 # kernel assigns each writer its range on a single inode. Revalidate on
 # open so downstream hooks also see changes made in Explorer.
-mergerfs -o cache.files=auto-full,cache.writeback=true,cache.negative_entry=1,minfreespace=0 \
+# A single drive needs no placement policy or free-space comparison
+# per create. Reuse directory listings while the kernel holds them open.
+mergerfs -o cache.files=auto-full,cache.writeback=true,cache.negative_entry=1,minfreespace=0,category.create=ff,cache.statfs=30,cache.readdir=true \
     /run/archive /server/home/user/data/archive
 mount -t proc proc /server/proc
 mount -t sysfs -o ro sysfs /server/sys
@@ -94,7 +96,11 @@ exec 8<&0
 control=$!
 wait -n -p finished "$pid" "$control" || exit 1
 [[ $finished == "$control" ]] || exit 1
+# Flush and unmount the Linux view before syncing the backing Windows
+# mount. Otherwise exiting the PID namespace kills its filesystem daemon.
+trap 'echo "ArchiveBox shutdown failed at line $LINENO ($?)" >&2' ERR
 kill -TERM "$pid"
-wait "$pid" || [[ $? == 143 ]]
-sync -f /server/home/user/data/archive
+wait "$pid" || { status=$?; [[ $status == 143 ]] || { echo "Server exit $status" >&2; exit "$status"; }; }
+umount /server/home/user/data/archive
+sync -f /run/archive
 sync -f /home/user

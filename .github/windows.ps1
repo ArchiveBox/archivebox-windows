@@ -176,7 +176,18 @@ if ($Stage -eq 'Stop') {
     $written = (Get-Item $index).LastWriteTimeUtc
     $stop = Find-Control 'Stop'
     $stop.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    if (!$vm.WaitForExit(60000) -or $vm.ExitCode -ne 0) { throw 'Unclean VM shutdown' }
+    if (!$vm.WaitForExit(60000) -or $vm.ExitCode -ne 0) {
+        $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+        $logButton = $window.FindFirst($tree,[Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::NameProperty, 'Server log'))
+        if ($logButton) {
+            $logButton.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $log = (Find-Control 'Log').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
+            $log.Split([char]10) | Where-Object { $_ -match '^(ArchiveBox shutdown|Server exit|sync:|umount:|Linux exited)' } | Write-Host
+        }
+        & "$PWD/dist/win-x64/node.exe" "$PSScriptRoot/verify-index.mjs" $index
+        throw "Unclean VM shutdown ($($vm.ExitCode))"
+    }
     # The Stop button disappears from the automation tree after shutdown.
     # Check its original handle as well as the process and connection.
     $deadline = [DateTime]::UtcNow.AddSeconds(60)

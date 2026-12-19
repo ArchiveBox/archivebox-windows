@@ -1,0 +1,23 @@
+.github/build-wsl.sh
+  s_cbdca2b452bda0::t_0e861016ad8e42 8-11
+wsl.mjs
+  s_cbdca2b452bda0::t_c5595bea766cc5 21-23,32
+wsl.sh
+  s_cbdca2b452bda0::t_d3bad4835dcde3 36-40,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "47a1309663628a1374a48e0fd734edbd2ec8f57c",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

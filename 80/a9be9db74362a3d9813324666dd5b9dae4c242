@@ -1,0 +1,46 @@
+.github/workflows/pages.yml
+  s_cbdca2b452bda0::t_331b6d20812b54 42,47-48
+  s_cbdca2b452bda0::t_31d845d5ea4fe8 92
+wsl.mjs
+  s_cbdca2b452bda0::t_cb16b2af67943c 50
+  s_08d0ae1d05f423::t_f4a5293a65e1c8 5,39,47-48
+.github/workflows/windows.yml
+  s_cbdca2b452bda0::t_331b6d20812b54 292,301-328,336-337,342,359
+  s_cbdca2b452bda0::t_d5ee3db01cdf8c 329-335,338-341,343-358
+guest.mjs
+  s_cbdca2b452bda0::t_cb16b2af67943c 5-72,80,89
+  s_cbdca2b452bda0::t_5c8e23f6efd028 1-4,73-79,81-88
+server.mjs
+  s_cbdca2b452bda0::t_cb16b2af67943c 89,99,104-106,131-138,150
+  s_08d0ae1d05f423::t_2de8d0c2840750 6-7
+.github/workflows/release.yml
+  s_cbdca2b452bda0::t_21134dc6b05edc 61
+ArchiveBox.csproj
+  s_cbdca2b452bda0::t_06cbf3a2ae50ea 16
+build.mjs
+  s_cbdca2b452bda0::t_1564e3f2227337 27,57,70-74,76,88-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "80a9be9db74362a3d9813324666dd5b9dae4c242",
+  "prompts": {},
+  "sessions": {
+    "s_08d0ae1d05f423": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28d64-3895-7d41-a668-5b3246991907",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

@@ -37,7 +37,13 @@ umount /run/drive
 # writes. Reuse unchanged pages for downstream readers, checking the
 # Windows file size and modification time on every open. DrvFS already
 # assigns the guest UID and GID to new files.
-bindfs -o big_writes,auto_cache,ac_attr_timeout=0 --create-as-mounter /run/archive /server/home/user/data/archive
+# Ownership comes from DrvFS, not per-file permission rewrites. Independent
+# files can therefore run concurrently while Linux still orders appends
+# to each inode. Cache misses for a second like positive entries: hooks
+# repeatedly probe the same absent optional files. Guest creates invalidate
+# those entries immediately.
+bindfs --multithreaded --create-as-mounter -o big_writes,auto_cache,ac_attr_timeout=0,negative_timeout=1 \
+    /run/archive /server/home/user/data/archive
 mount -t proc proc /server/proc
 mount -t sysfs -o ro sysfs /server/sys
 mount --rbind /dev /server/dev

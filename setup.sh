@@ -39,7 +39,15 @@ CHROME_ARGS=$(node -p '
     JSON.stringify(args.filter(arg => !omit.has(arg)))
 ' "${plugins[0]}/chrome/config.json")
 export CHROME_ARGS
-export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
+if [[ ${3:-} == wsl ]]; then
+    # Native Chromium can choose its own raster thread count. Wait for
+    # each rendered frame plus a minimum dwell between scrolls, keeping
+    # the same scroll distance, expansion and pending-request checks.
+    export CHROME_ARGS_EXTRA='["--disable-gpu","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
+    export INFINISCROLL_SCROLL_DELAY=750
+else
+    export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
+fi
 # The desktop disk includes the native binary from the same dev image.
 export PATH="$ABXPKG_LIB_DIR/bash/opencode/bin:$PATH"
 export OPENCODE_ENABLED=true

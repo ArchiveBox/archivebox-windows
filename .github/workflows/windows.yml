@@ -309,6 +309,11 @@ jobs:
       actions: read
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          path: source
       - name: Publish verified server images for installed Windows apps
         env:
           GH_TOKEN: ${{ github.token }}
@@ -317,7 +322,15 @@ jobs:
           DIGEST: ${{ needs.verify.outputs.digest }}
         run: |
           set -euo pipefail
-          [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || exit 0
+          # Website and distribution edits don't trigger another VM build.
+          # Use the same app paths as release.yml so those edits can't
+          # strand a tested server update or promote superseded app code.
+          app=(. ':!site' ':!.github/distribution' ':!.github/pages' ':!.github/workflows/release.yml' ':!.github/workflows/pages.yml' ':!README.md')
+          git -C source merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          if ! git -C source diff --quiet "$GITHUB_SHA" origin/main -- "${app[@]}"; then
+            echo 'A newer Windows app build supersedes this run.'
+            exit 0
+          fi
           gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > app.zip
           echo "${DIGEST#sha256:}  app.zip" | sha256sum -c -
           unzip -q app.zip archivebox.erofs archivebox.tar.zst version.json wsl.json

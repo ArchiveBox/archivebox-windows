@@ -352,6 +352,7 @@ try {
 } catch {
     Save-Screen 'Failure'
     if ($phase -and $phase -ne 'Connected') {
+        $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
         $logButton = $window.FindFirst($tree,[Windows.Automation.PropertyCondition]::new(
             [Windows.Automation.AutomationElement]::NameProperty, 'Server log'))
         if ($logButton) {

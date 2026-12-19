@@ -1,4 +1,4 @@
-ARG ARCHIVEBOX_IMAGE
+ARG ARCHIVEBOX_IMAGE=archivebox/archivebox:dev
 FROM ${ARCHIVEBOX_IMAGE} AS guest
 ARG ARCHIVEBOX_VERSION
 ENV ARCHIVEBOX_DESKTOP=1
@@ -13,12 +13,13 @@ RUN --network=none sudo -Hu user bash /tmp/provision-image.sh check 1 && rm /tmp
 COPY setup.sh index.sh /mnt/archivebox/
 
 FROM debian:trixie-slim AS bootstrap
-RUN apt-get update && apt-get install -y --no-install-recommends iproute2 slirp4netns socat zstd && \
+RUN apt-get update && apt-get install -y --no-install-recommends bindfs iproute2 slirp4netns socat zstd && \
     rm -rf /var/lib/apt/lists/* && \
     printf '[automount]\nenabled=false\nmountFsTab=false\n[interop]\nenabled=false\nappendWindowsPath=false\n' >/etc/wsl.conf
 
 COPY wsl.sh /usr/local/bin/archivebox-wsl
 FROM bootstrap AS pack
+SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 # Separate the WSL installation from the versioned server. A server update
 # replaces only the packaged filesystem, never a user's ext4 home.
 RUN --mount=from=bootstrap,target=/base --mount=from=guest,target=/guest \

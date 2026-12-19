@@ -26,9 +26,14 @@ fi
 umount /run/package
 mkdir -p /server/{dev,proc,sys,run,tmp,mnt/export}
 mount --bind /home/user /server/home/user
-mount --bind "$data/archive" /server/home/user/data/archive
+mkdir -p /run/archive
+mount --bind "$data/archive" /run/archive
 mount --bind "$data/.export" /server/mnt/export
 umount /run/drive
+# DrvFS can issue overlapping appends at a stale EOF when several hooks
+# finish together. Route all guest writers through one Linux inode so FUSE
+# serializes O_APPEND and forwards the bytes straight to the Windows folder.
+bindfs /run/archive /server/home/user/data/archive
 mount -t proc proc /server/proc
 mount -t sysfs -o ro sysfs /server/sys
 mount --rbind /dev /server/dev
@@ -67,17 +72,25 @@ IFS= read -r password
 printf '%s\n%s\n' "$username" "$password" | "${guest[@]}" /mnt/archivebox/setup.sh "$5" "${6:-}" wsl &
 pid=$!
 unset username password
-while IFS= read -r command; do
-    case "$command" in
-        export)
-            if bytes=$("${guest[@]}" /mnt/archivebox/index.sh); then
-                echo "ARCHIVEBOX_INDEX $bytes"
-            else
-                echo "ARCHIVEBOX_INDEX failed"
-            fi ;;
-        stop) break ;;
-    esac
-done
-kill -TERM "$pid" || true
+# Watch the server as well as stdin. If initialization fails, surface
+# the exit immediately instead of blocking forever on the control pipe.
+exec 8<&0
+(
+    while IFS= read -r command; do
+        case "$command" in
+            export)
+                if bytes=$("${guest[@]}" /mnt/archivebox/index.sh); then
+                    echo "ARCHIVEBOX_INDEX $bytes"
+                else
+                    echo "ARCHIVEBOX_INDEX failed"
+                fi ;;
+            stop) break ;;
+        esac
+    done
+) <&8 &
+control=$!
+wait -n -p finished "$pid" "$control" || exit 1
+[[ $finished == "$control" ]] || exit 1
+kill -TERM "$pid"
 wait "$pid" || [[ $? == 143 ]]
 sync -f /home/user

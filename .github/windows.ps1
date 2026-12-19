@@ -84,7 +84,15 @@ if ($Stage -eq 'Capture') {
         $fresh = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=$expected" -Headers $headers -TimeoutSec 60
         $latencies += $request.ElapsedMilliseconds
         $complete = @($fresh.items | Where-Object { $_.status -eq 'sealed' })
-        $files = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File | Where-Object { $_.Length -gt 0 })
+        # During cleanup a noresults hook's empty directory can disappear
+        # between enumerating its parent and descending into it. Count the
+        # remaining files for progress, but require a full walk at seal.
+        $files = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File -ErrorVariable scanErrors -ErrorAction SilentlyContinue |
+            Where-Object { $_.Length -gt 0 })
+        foreach ($failure in $scanErrors) {
+            if ($complete.Count -eq $expected -or $failure.Exception -isnot [IO.DirectoryNotFoundException] -or
+                !(Test-Path -LiteralPath "$root/archivist/snapshots" -PathType Container)) { throw $failure }
+        }
         $newImages = @($files | Where-Object { $_.Name -eq 'screenshot.png' -and $_.Directory.Name -eq 'screenshot' })
         # A full crawl is sequential under memory pressure. Only new task
         # results, changed snapshot state or newly written files count as

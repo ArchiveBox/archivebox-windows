@@ -1,4 +1,5 @@
 name: Windows
+run-name: ${{ inputs.url && 'Windows benchmark' || inputs.archivebox_dev_digest && 'ArchiveBox dev' || 'Windows' }}
 on:
   push:
     branches: [main]
@@ -6,14 +7,13 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      wsl:
-        description: Build and test the x64 WSL 2 guest
-        type: boolean
-        default: false
+      archivebox_dev_digest:
+        description: Promoted linux/arm64 digest of archivebox:dev
+        type: string
       url:
         description: Time one public URL in the packaged app
         type: string
-  # Follow promoted server builds even when the WPF client hasn't changed.
+  # Reconcile missed notifications from the release coordinator.
   schedule:
     - cron: '31 4,16 * * *'
 permissions:
@@ -21,8 +21,8 @@ permissions:
   actions: read
 concurrency:
   # Manual URL measurements have separate artifacts and never publish.
-  group: windows-${{ (inputs.url || inputs.wsl) && github.run_id || github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: windows-${{ inputs.url && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   dev:
@@ -33,20 +33,31 @@ jobs:
     steps:
       - name: Select both architectures from one promoted dev manifest
         id: image
+        env:
+          EXPECTED: ${{ inputs.archivebox_dev_digest }}
         run: |
           set -euo pipefail
           manifest=$(docker buildx imagetools inspect ghcr.io/archivebox/archivebox:dev --raw)
           for arch in arm64 amd64; do
             digest=$(jq -er --arg arch "$arch" '.manifests[] | select(.platform.os=="linux" and .platform.architecture==$arch) | .digest' <<<"$manifest")
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            # A notification may wait behind another desktop check. Always
+            # build the current pair, never one old and one new architecture.
+            if [[ "$arch" == arm64 && -n "$EXPECTED" && "$EXPECTED" != "$digest" ]]; then
+              echo "The registry has moved on to $digest"
+            fi
             echo "$arch=$digest" | tee -a "$GITHUB_OUTPUT"
           done
 
   guest:
     needs: dev
-    runs-on: ${{ inputs.wsl && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
+    strategy:
+      matrix:
+        guest: [Unkernel, WSL]
+    runs-on: ${{ matrix.guest == 'WSL' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
     outputs:
-      sha256: ${{ steps.disk.outputs.sha256 || steps.wsl.outputs.sha256 }}
+      sha256: ${{ steps.disk.outputs.sha256 }}
+      wsl: ${{ steps.wsl.outputs.sha256 }}
       bootstrap: ${{ steps.wsl.outputs.bootstrap }}
     steps:
       # Both guests use the same pinned desktop provisioning scripts.
@@ -58,20 +69,20 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: actions/checkout@v7
-        if: inputs.wsl
+        if: matrix.guest == 'WSL'
         with:
           path: windows
           persist-credentials: false
       - name: Build the x64 WSL 2 guest
         id: wsl
-        if: inputs.wsl
+        if: matrix.guest == 'WSL'
         env:
           ARCHIVEBOX_DEV_DIGEST: ${{ needs.dev.outputs.amd64 }}
         run: |
           cd windows
           bash .github/build-wsl.sh
       - name: Build the offline desktop disk from archivebox:dev
-        if: ${{ !inputs.wsl }}
+        if: matrix.guest == 'Unkernel'
         id: disk
         env:
           ARCHIVEBOX_DEV_DIGEST: ${{ needs.dev.outputs.arm64 }}
@@ -83,7 +94,7 @@ jobs:
           echo "sha256=$(sha256sum archivebox.erofs | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
-          name: Unkernel
+          name: ${{ matrix.guest }}
           path: ${{ runner.temp }}/guest/
           compression-level: 0
           retention-days: 7
@@ -122,8 +133,13 @@ jobs:
         with:
           name: Unkernel
           path: guest
+      - uses: actions/download-artifact@v8
+        with:
+          name: WSL
+          path: guest
       - run: node build.mjs
         env:
+          WSL_ROOT_SHA256: ${{ needs.guest.outputs.wsl }}
           WSL_SHA256: ${{ needs.guest.outputs.bootstrap }}
           GUEST_SHA256: ${{ needs.guest.outputs.sha256 }}
       # The desktop job launches the extracted public ZIP, including its
@@ -178,11 +194,19 @@ jobs:
           path: ${{ runner.temp }}/${{ strategy.job-index }}.tar
           retention-days: 1
   build:
+    # Run the exact same ZIP on a WSL 2 desktop and a desktop without
+    # the service. Keep the default gallery job name for Pages and Store.
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(inputs.url && '["WSL"]' || '["WSL","Unkernel"]') }}
+    name: ${{ matrix.engine == 'WSL' && 'build' || 'Unkernel' }}
     needs: [verify, capture]
     runs-on: windows-latest
     # Only manual measurements take a URL. Push and scheduled releases
     # always exercise the two standard pages together.
     env:
+      ARCHIVEBOX_EXPECT_VM: ${{ matrix.engine }}
       ARCHIVEBOX_TEST_URL: ${{ inputs.url }}
     steps:
       - uses: actions/checkout@v7
@@ -206,13 +230,22 @@ jobs:
               tar -xf $file.FullName -C $folder
               if ($LASTEXITCODE) { throw "Could not restore $file" }
           }
+      - name: Disable WSL on the disposable fallback desktop
+        if: matrix.engine == 'Unkernel'
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a GitHub-hosted desktop' }
+          foreach ($service in Get-Service -Name WslService,LxssManager -ErrorAction SilentlyContinue) {
+              Set-Service -InputObject $service -StartupType Disabled
+              Stop-Service -InputObject $service -Force
+          }
       - name: Start ArchiveBox and open Snapshots
         timeout-minutes: 30
         shell: powershell
         run: ./.github/windows.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: Screenshots
+          name: ${{ matrix.engine == 'WSL' && 'Screenshots' || 'Unkernel-screenshots' }}
           path: screenshots/
           if-no-files-found: error
           retention-days: 90
@@ -221,6 +254,15 @@ jobs:
       - name: Verify fresh captures and decode their screenshots
         shell: powershell
         run: ./.github/windows.ps1 -Stage Capture
+      - name: Compare ext4 and Windows storage in the same WSL 2 guest
+        if: inputs.url && matrix.engine == 'WSL'
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = '1'
+          $distro = @(wsl.exe --list --quiet | ForEach-Object { $_.Replace([string][char]0,'').Trim() } | Where-Object { $_ -match '^ArchiveBox-[0-9a-f]{24}$' })
+          if ($distro.Count -ne 1) { throw 'Expected one ArchiveBox distribution' }
+          Get-Content -Raw .github/measure-wsl.sh | wsl.exe -d $distro[0] -u root --cd / --exec bash -se -- $env:ARCHIVEBOX_TEST_URL
+          if ($LASTEXITCODE) { throw 'WSL measurement failed' }
       - name: Export the index on demand, stop the server and verify SQLite
         timeout-minutes: 3
         shell: powershell
@@ -228,7 +270,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: Windows-diagnostics
+          name: Windows-diagnostics-${{ matrix.engine }}
           path: screenshots/
           retention-days: 7
 
@@ -247,12 +289,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$file"
           echo "${DIGEST#sha256:}  $file" | sha256sum -c -
           unzip -tq "$file"
-          guest=archivebox.erofs
-          if [[ '${{ inputs.wsl }}' == true ]]; then
-            guest=archivebox.tar.zst
-            unzip -Z1 "$file" wsl.tar.gz wsl.mjs wsl.sh
-          fi
-          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs archive.mjs tailnet.mjs embedded.js "$guest" version.json; do
+          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs archive.mjs tailnet.mjs embedded.js desktop.sh archivebox.erofs version.json archivebox.tar.zst wsl.tar.gz wsl.mjs wsl.json; do
             unzip -Z1 "$file" "$entry"
           done
       - uses: actions/checkout@v7

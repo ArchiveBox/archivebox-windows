@@ -260,6 +260,14 @@ try {
         }
         if ($state -eq 'Connected') {
             if (Test-Path "$folder/index.sqlite3") { throw 'Unexpected startup index export' }
+            $wsl = Test-Path "$folder/../WSL/ext4.vhdx" -PathType Leaf
+            $unkernel = Test-Path "$folder/../archivebox.img" -PathType Leaf
+            if ($wsl -eq $unkernel) { throw 'Expected exactly one VM disk' }
+            $engine = if ($wsl) { 'WSL' } else { 'Unkernel' }
+            Write-Host "Verified $engine collection disk"
+            if ($env:ARCHIVEBOX_EXPECT_VM -and $engine -ne $env:ARCHIVEBOX_EXPECT_VM) {
+                throw "Expected $env:ARCHIVEBOX_EXPECT_VM, got $engine"
+            }
             break
         }
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Local connection failed' }

@@ -93,7 +93,7 @@ const homepage = `
       <h2>Get started</h2>
       <p>Extract <a href="${download}">ArchiveBox-Windows-x64.zip</a> and open <code>ArchiveBox.exe</code>. Choose where to keep your collection.</p>
       <ul>
-        <li><strong>On this PC</strong><p>Choose <strong>Set up on this PC</strong> and create an administrator account. The app runs the ArchiveBox server in a private Linux virtual machine using <a href="https://github.com/ArchiveBox/archivebox-unkernel">Unkernel</a>.</p></li>
+        <li><strong>On this PC</strong><p>Choose <strong>Set up on this PC</strong> and create an administrator account. ArchiveBox uses WSL 2 when available and <a href="https://github.com/ArchiveBox/archivebox-unkernel">Unkernel</a> otherwise.</p></li>
         <li><strong>On your own server</strong><p>Enter your server address and API key under <strong>Connect to existing server</strong>. Choose <strong>Get Key</strong> to sign in with your administrator account.</p></li>
       </ul>
       <p>Once connected, open <strong>Add URLs</strong> to save your first page.</p>

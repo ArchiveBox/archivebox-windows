@@ -22,5 +22,5 @@
 - 📥 **Save links.** Paste URLs with `Ctrl+Shift+V`, add tags and start a crawl.
 - 🔎 **Find a page.** Press `Ctrl+K` to search, then open a snapshot to revisit the saved copy.
 - 🗂️ **Browse files in Explorer.** Choose **Open archive folder** in Connection Settings.
-- 🖥️ **Run locally.** [Unkernel](https://github.com/ArchiveBox/archivebox-unkernel) runs the ArchiveBox server in a private Linux VM on your PC.
+- 🖥️ **Run locally.** ArchiveBox uses WSL 2 when available and [Unkernel](https://github.com/ArchiveBox/archivebox-unkernel) otherwise. Each collection stays with its original VM.
 - ⏱️ **Keep archiving in the background.** Open **Activity** from the system tray to check progress.

@@ -12,14 +12,32 @@ export async function startWSL(directory, origin, hosts, report) {
     const root = join(directory, 'WSL');
     const name = 'ArchiveBox-' + createHash('sha256').update(directory.toLowerCase()).digest('hex').slice(0,24);
     const app = import.meta.dirname;
-    if (![directory, app].every(path => /^[A-Za-z]:\\/.test(path))) throw Error('Choose a local drive for ArchiveBox.');
-    if (!existsSync(join(root,'ext4.vhdx'))) {
-        report({status:'Preparing Linux…'});
-        await promisify(execFile)(wsl, ['--import',name,root,join(app,'wsl.tar.gz'),'--version','2'],
-            {windowsHide:true, encoding:'utf16le'});
+    const existing = existsSync(join(root,'ext4.vhdx'));
+    const localDrive = [directory, app].every(path => /^[A-Za-z]:\\/.test(path));
+    if (!localDrive && existing) throw Error('Choose a local drive for ArchiveBox.');
+    if (!localDrive || process.arch !== 'x64' || !existsSync(wsl)) {
+        if (existing) throw Error('Enable WSL 2 to open this collection.');
+        return null;
+    }
+    if (!existing) {
+        // Windows ships a launcher even on machines without a working VM.
+        // Never install Windows features or change the user's default distro.
+        const run = promisify(execFile);
+        const options = {windowsHide:true, encoding:'utf16le'};
+        try {
+            await run(wsl, ['--status'], {...options,timeout:10000});
+            report({status:'Preparing Linux…'});
+            await run(wsl, ['--import',name,root,join(app,'wsl.tar.gz'),'--version','2'],options);
+        } catch (error) {
+            // Once there is a disk, never silently initialize a second
+            // database next to it, even after a failed or interrupted start.
+            if (existsSync(join(root,'ext4.vhdx'))) throw error;
+            report({log:'WSL 2 unavailable. Using Unkernel. ' + error.message});
+            return null;
+        }
     }
     // The packaged root includes desktop scripts as well as the dev image.
-    const {sha256} = JSON.parse(await readFile(join(app,'version.json'),'utf8'));
+    const {sha256} = JSON.parse(await readFile(join(app,'wsl.json'),'utf8'));
     if (!/^[a-f0-9]{64}$/.test(sha256)) throw Error('Missing ArchiveBox disk digest.');
     // Keep Windows' public listener separate from WSL's loopback relay.
     const local = createServer().listen(0,'127.0.0.1');

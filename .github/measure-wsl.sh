@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+# The desktop capture has already sealed. Compare the real add CLI in two
+# clean collections in the same guest, with the app's network and plugins.
+# slirp's parent owns the private mount and PID namespaces.
+for process in /proc/[0-9]*/comm; do
+    if grep -qx slirp4netns "$process"; then
+        supervisor=$(awk '/^PPid:/ {print $2}' "${process%/*}/status")
+        break
+    fi
+done
+exec nsenter -t "$supervisor" --mount --pid -- nsenter --net=/run/archivebox.net \
+    setpriv --no-new-privs chroot --userspec=1000:1000 --groups=1000 /server \
+    /usr/bin/env -i USER=user LOGNAME=user LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
+    /bin/bash -seu -- "$1" <<'GUEST'
+source /opt/archivebox/env.sh
+echo "CPUs: $(nproc), memory: $(grep MemTotal /proc/meminfo)"
+for storage in ext4 Windows; do
+    (
+        export HOME=$(mktemp -d /home/user/measure.XXXXXXXX)
+        mkdir "$HOME/data"
+        cd "$HOME/data"
+        if [[ $storage == Windows ]]; then
+            ln -s "$(mktemp -d /home/user/data/archive/measure.XXXXXXXX)" archive
+        else
+            mkdir archive
+        fi
+        source /mnt/archivebox/desktop.sh http://127.0.0.1:5797 '' wsl
+        archivebox init >"$HOME/init.log" 2>&1 || { tail "$HOME/init.log"; exit 1; }
+        echo "Archive on $storage ($(stat -Lf -c %T archive))"
+        time archivebox add --depth=0 "$1" >add.log 2>&1 || { tail add.log; exit 1; }
+        tail -4 add.log
+        for snap in archive/users/*/snapshots/*/*/*; do
+            test -s "$snap/screenshot/screenshot.png"
+            test -s "$snap/hashes/hashes.sha256"
+        done
+    )
+done
+GUEST

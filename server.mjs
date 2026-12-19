@@ -3,7 +3,9 @@ import { createServer, BlockList, connect } from 'node:net';
 import { Duplex, Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, createWriteStream, createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
 import { mkdir, readFile, rename, rm, stat, truncate, chmod } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { bundledBoot, bundledKernelUrl, createImageFromKwsparse, createKernel,
@@ -11,6 +13,7 @@ import { bundledBoot, bundledKernelUrl, createImageFromKwsparse, createKernel,
 
 import { tailscaleDevice, shareTailnet } from './tailnet.mjs';
 import { archiveFs } from './archive.mjs';
+import { startWSL } from './wsl.mjs';
 
 let device, unshare;
 const report = event => console.log(JSON.stringify(event));
@@ -85,17 +88,19 @@ async function boot({directory, username = '', password = '', tailnet = false}) 
     const hosts = device?.hosts.join(',') || '';
     const credentials = username + '\n' + password + '\n';
     let streams;
-    const accelerated = existsSync(join(import.meta.dirname,'archivebox.tar.zst'));
     const image = existsSync(join(directory,'archivebox.img'));
     const vhd = existsSync(join(directory,'WSL','ext4.vhdx'));
-    if ((accelerated && image) || (!accelerated && vhd)) throw Error('Open this folder with its original ArchiveBox edition.');
+    if (image && vhd) throw Error('Two VM disks found. Choose a folder with one ArchiveBox collection.');
     if (!image && !vhd && existsSync(join(data,'index.sqlite3'))) throw Error('Restore your VM disk before opening this collection.');
-    if (accelerated) {
-        const {startWSL} = await import('./wsl.mjs');
-        wsl = await startWSL(directory, origin, hosts, report);
+    // Each disk owns its SQLite WAL and personas. Only a new collection
+    // can choose a backend based on the current Windows installation.
+    if (!image) wsl = await startWSL(directory, origin, hosts, report);
+    if (wsl) {
+        report({log:'Using WSL 2'});
         streams = [wsl.child.stdout, wsl.child.stderr];
         wsl.child.stdin.write(credentials);
     } else {
+        report({log:'Using Unkernel'});
         await startUnkernel(directory, origin, hosts, credentials);
         streams = [server.stdout,server.stderr].map(stream => Readable.fromWeb(stream));
     }
@@ -132,7 +137,38 @@ async function boot({directory, username = '', password = '', tailnet = false}) 
     if (!stopping) throw Error('ArchiveBox did not become ready. Check the server log.');
 }
 
+async function unkernelImage() {
+    const bundled = join(import.meta.dirname, 'archivebox.erofs');
+    if (existsSync(bundled)) return bundled;
+    // GitHub's 2 GiB per-asset limit applies only to the portable release.
+    // Pin the companion disk to the exact release and verify it before use.
+    const {sha256, tag} = JSON.parse(await readFile(new URL('version.json',import.meta.url),'utf8'));
+    if (!/^[a-f0-9]{64}$/.test(sha256) || !/^v1\.\d+\.\d+$/.test(tag)) throw Error('Missing Unkernel image.');
+    const cache = join(process.env.LOCALAPPDATA,'ArchiveBox','Images');
+    const path = join(cache,sha256 + '.erofs');
+    async function verified(file) {
+        const hash = createHash('sha256');
+        for await (const chunk of createReadStream(file)) hash.update(chunk);
+        return hash.digest('hex') === sha256;
+    }
+    if (existsSync(path) && await verified(path)) return path;
+    await mkdir(cache, {recursive:true});
+    report({status:'Downloading Unkernel image…'});
+    const response = await fetch('https://github.com/ArchiveBox/archivebox-windows/releases/download/' + tag + '/archivebox.erofs');
+    if (!response.ok) throw Error('Unkernel download failed (HTTP ' + response.status + ').');
+    const partial = path + '.partial';
+    try {
+        await pipeline(response.body, createWriteStream(partial));
+        if (!await verified(partial)) throw Error('Unkernel image checksum mismatch.');
+        await rename(partial, path);
+    } finally {
+        await rm(partial,{force:true});
+    }
+    return path;
+}
+
 async function startUnkernel(directory, origin, hosts, credentials) {
+    const distro = await unkernelImage();
     // Chromium, its extensions and the worker start together. Halving a
     // four-core PC starves the DevTools startup handshake under emulation.
     const cpus = Math.min(4, availableParallelism());
@@ -152,10 +188,11 @@ async function startUnkernel(directory, origin, hosts, credentials) {
     const memoryMiB = Math.min(3968, Math.max(2048, Math.floor(totalmem() / (2 * 1024 ** 2))));
     vm = await createKernel({
         kernel, cpus, memoryMiB, net: network,
-        distro: join(import.meta.dirname, 'archivebox.erofs'),
+        distro,
         disks: [await openDisk(disk)],
         mounts: {
             '/mnt/archivebox': {fs: {
+                'desktop.sh': await readFile(new URL('desktop.sh', import.meta.url)),
                 'setup.sh': await readFile(new URL('setup.sh', import.meta.url)),
                 'index.sh': await readFile(new URL('index.sh', import.meta.url)),
             }, readOnly:true},

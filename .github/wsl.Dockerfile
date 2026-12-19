@@ -10,7 +10,7 @@ COPY --from=unkernel provision-image.sh /tmp/provision-image.sh
 RUN mkdir -p /home/user /etc/sudoers.d && touch /etc/sudoers.d/kw-user && \
     bash /tmp/provision-image.sh && rm /etc/sudoers.d/kw-user /sbin/init
 RUN --network=none sudo -Hu user bash /tmp/provision-image.sh check 1 && rm /tmp/provision-image.sh
-COPY setup.sh index.sh /mnt/archivebox/
+COPY setup.sh desktop.sh index.sh /mnt/archivebox/
 
 FROM debian:trixie-slim AS bindfs
 # bindfs uses pwrite with the offset supplied by FUSE. On Linux O_APPEND

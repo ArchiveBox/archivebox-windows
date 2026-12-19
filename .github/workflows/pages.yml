@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event) && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && (contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event) || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.display_title == 'ArchiveBox dev')) && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -88,7 +88,7 @@ jobs:
           RUN: ${{ github.event.workflow_run.id }}
           GH_REPO: ${{ github.repository }}
         run: |
-          latest=$(gh run list -w windows.yml -b main --json event,databaseId --jq '[.[] | select(.event=="push" or .event=="schedule")][0].databaseId')
+          latest=$(gh run list -w windows.yml -b main --json event,databaseId,displayTitle,status --jq '[.[] | select(.status != "pending" and (.event=="push" or .event=="schedule" or (.event=="workflow_dispatch" and .displayTitle=="ArchiveBox dev")))][0].databaseId')
           if [[ "$RUN" != "$latest" ]]; then echo "superseded=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/deploy-pages@v5
         if: steps.latest.outputs.superseded != 'true'

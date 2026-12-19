@@ -7,6 +7,6 @@ docker buildx build --build-arg ARCHIVEBOX_IMAGE="$image" --build-arg ARCHIVEBOX
 cd "$RUNNER_TEMP/guest"
 sha256=$(sha256sum archivebox.tar.zst | cut -d' ' -f1)
 jq -n --arg sha256 "$sha256" --arg version "$version" --arg image "archivebox/archivebox:dev@$ARCHIVEBOX_DEV_DIGEST" \
-    '{version: $version, image: $image, sha256: $sha256}' > version.json
+    '{version: $version, image: $image, sha256: $sha256}' > wsl.json
 echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 echo "bootstrap=$(sha256sum wsl.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

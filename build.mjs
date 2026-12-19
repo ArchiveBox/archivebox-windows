@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { cp, mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 
@@ -54,26 +54,34 @@ await bundle('NODE-LICENSE.txt','https://raw.githubusercontent.com/nodejs/node/v
 
 // CI transfers the exact disk built from the promoted dev manifest. A
 // local build can reuse a verified main run without a Docker installation.
-const guest = process.env.WSL_SHA256 ? 'archivebox.tar.zst' : 'archivebox.erofs';
-const disk = join(out, guest);
+// Keep the two architectures in a single package. Never resolve a new tag at launch.
 if (process.env.GITHUB_ACTIONS || process.env.GUEST_SHA256) {
-    if (await hash(join('guest',guest)) !== process.env.GUEST_SHA256)
-        throw Error('Guest disk digest mismatch');
-    if (process.env.WSL_SHA256) {
-        if (await hash('guest/wsl.tar.gz') !== process.env.WSL_SHA256) throw Error('WSL bootstrap digest mismatch');
-        await cp('guest/wsl.tar.gz',join(out,'wsl.tar.gz'));
-        for (const file of ['wsl.sh','wsl.mjs']) await cp(file,join(out,file));
+    for (const [file, expected] of [
+        ['archivebox.erofs', process.env.GUEST_SHA256],
+        ['archivebox.tar.zst', process.env.WSL_ROOT_SHA256],
+        ['wsl.tar.gz', process.env.WSL_SHA256],
+    ]) {
+        if (await hash(join('guest',file)) !== expected) throw Error('Guest digest mismatch: ' + file);
+        await cp(join('guest',file),join(out,file));
     }
-    for (const file of [guest, 'version.json']) await cp(join('guest', file), join(out, file));
+    for (const file of ['version.json','wsl.json']) await cp(join('guest',file),join(out,file));
 } else {
     const repo = 'ArchiveBox/archivebox-windows';
     const run = execFileSync('gh', ['run','list','-R',repo,'-w','windows.yml','-b','main','-s','success',
         '--json','event,databaseId','--jq','[.[] | select(.event=="push" or .event=="schedule")][0].databaseId'],
         {encoding:'utf8'}).trim();
     if (!/^\d+$/.test(run)) throw Error('No verified Windows build available');
-    execFileSync('gh', ['run','download',run,'-R',repo,'-n','Unkernel','-D',out], {stdio:'inherit'});
+    for (const name of ['Unkernel','WSL'])
+        execFileSync('gh', ['run','download',run,'-R',repo,'-n',name,'-D',out], {stdio:'inherit'});
 }
-const {image, version} = JSON.parse(await readFile(join(out, 'version.json'), 'utf8'));
-if (!/^archivebox\/archivebox:dev@sha256:[0-9a-f]{64}$/.test(image) || !existsSync(disk))
-    throw Error('Expected an ArchiveBox dev guest');
-console.log('Bundled ArchiveBox', version, image);
+const arm = JSON.parse(await readFile(join(out,'version.json'),'utf8'));
+const x64 = JSON.parse(await readFile(join(out,'wsl.json'),'utf8'));
+for (const guest of [arm,x64]) {
+    if (!/^archivebox\/archivebox:dev@sha256:[a-f0-9]{64}$/.test(guest.image) || !guest.version || guest.version !== arm.version)
+        throw Error('Expected matching ArchiveBox dev guests');
+    console.log('Bundled ArchiveBox',guest.version,guest.image);
+}
+if (x64.sha256 !== await hash(join(out,'archivebox.tar.zst')) || !existsSync(join(out,'wsl.tar.gz')))
+    throw Error('Missing or invalid WSL 2 guest');
+arm.sha256 = await hash(join(out,'archivebox.erofs'));
+await writeFile(join(out,'version.json'),JSON.stringify(arm));

@@ -1,0 +1,21 @@
+wsl.sh
+  s_cbdca2b452bda0::t_96ad083e093e18 39-40
+.github/verify-index.mjs
+  s_cbdca2b452bda0::t_96ad083e093e18 19-20,24,26-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ee5f2fd2bec345c567a9b30fcb882555e572eec1",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

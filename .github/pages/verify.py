@@ -1,6 +1,7 @@
 """Check the built site in real Chromium at desktop and phone widths."""
 
 import argparse
+import hashlib
 import json
 import re
 from functools import partial
@@ -61,6 +62,10 @@ def verify_screenshot_references(output, canonical):
             target = target.resolve()
             assert target.is_relative_to(output.resolve()) and target.is_file(), f"{path}: missing screenshot target {reference}"
             assert not re.match(r"^\d+-", target.name), f"{path}: screenshot filename depends on capture order: {reference}"
+            # Server promotions can change all screenshots at the same Git revision.
+            if target.suffix == ".png":
+                expected = hashlib.sha256(target.read_bytes()).hexdigest()
+                assert url.query == f"v={expected}", f"{path}: stale screenshot URL {reference}"
             if url.fragment and target in pages:
                 assert unquote(url.fragment) in pages[target].ids, f"{path}: missing screenshot anchor {reference}"
 

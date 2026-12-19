@@ -51,8 +51,10 @@ const header = (await base('header')).replace('__SITE_NAME__', 'Windows').replac
 const footer = `${await base('footer-start')}
     <div class="abx-footer-local">ArchiveBox for Windows · <a href="${repo}">Source on GitHub</a> · <a href="${repo}/issues">Report an issue</a></div>
     ${await base('footer-end')}`;
-const image = ({file, title, width, height}, eager=false) =>
-    `<img src="/screenshots/${file}?v=${revision}" width="${width}" height="${height}" alt="ArchiveBox for Windows — ${title}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
+// A new dev image produces fresh captures even when the website commit is unchanged.
+const screenshot = ({file, sha256}) => `/screenshots/${file}?v=${sha256}`;
+const image = (capture, eager=false) =>
+    `<img src="${screenshot(capture)}" width="${capture.width}" height="${capture.height}" alt="ArchiveBox for Windows — ${capture.title}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
 const hero = captures[0];
 const homepage = `
     <section class="hero">
@@ -110,8 +112,8 @@ const gallery = `
         ${captures.map((c,i) => `<article id="${c.id}">
           <h2>${c.title}</h2><p>${c.description}</p>
           <figure>
-            <a class="screen" href="/screenshots/${c.file}">${image(c,i === 0)}</a>
-            <figcaption><a href="/screenshots/${c.file}">Full size · ${c.width} × ${c.height}</a></figcaption>
+            <a class="screen" href="${screenshot(c)}">${image(c,i === 0)}</a>
+            <figcaption><a href="${screenshot(c)}">Full size · ${c.width} × ${c.height}</a></figcaption>
           </figure>
         </article>`).join('\n')}
       </div>
@@ -134,7 +136,7 @@ for (const [path, title, body] of [['','ArchiveBox for Windows',homepage],['scre
   <meta property="og:title" content="${title}">
   <meta property="og:description" content="${description}">
   <meta property="og:url" content="${canonical}${path}">
-  <meta property="og:image" content="${canonical}screenshots/${hero.file}">
+  <meta property="og:image" content="${new URL(screenshot(hero),canonical)}">
   <meta property="og:image:alt" content="Snapshots in ArchiveBox for Windows">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/ArchiveBox.ico">

@@ -1,4 +1,5 @@
 import { nodeFs } from 'unkernel';
+import { sep } from 'node:path';
 import { locks } from 'node:worker_threads';
 
 function appendFile(file, path) {
@@ -35,6 +36,13 @@ export function archiveFs(directory) {
     const fs = nodeFs(directory);
     return {
         ...fs,
+        async readlink(path) {
+            // Windows returns native separators even for relative symlinks
+            // created by Linux. The guest must resolve each ../ component
+            // before 9p looks up the saved response on the host.
+            const target = await fs.readlink(path);
+            return sep === '/' ? target : target.replaceAll(sep, '/');
+        },
         async open(path, flags) {
             const file = await fs.open(path, flags);
             return flags.append && file.write ? appendFile(file, path) : file;

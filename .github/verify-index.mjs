@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { globSync, readFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { globSync, lstatSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, posix, sep } from 'node:path';
 
 const db = new DatabaseSync(process.argv[2], {readOnly:true});
 try {
@@ -46,6 +46,21 @@ try {
     const cwd = dirname(process.argv[2]);
     const indexes = globSync('archive/users/archivist/snapshots/*/*/*/index.jsonl', {cwd});
     assert.equal(indexes.length, requested.length);
+    if (process.env.ARCHIVEBOX_EXPECT_VM === 'Unkernel') {
+        // Follow a real response alias using the packaged 9p filesystem.
+        // Linux reads the target relative to the directory holding the link.
+        const {archiveFs} = await import('../dist/win-x64/archive.mjs');
+        const root = join(cwd, 'archive');
+        const fs = archiveFs(root);
+        const alias = globSync('users/archivist/snapshots/*/*/*/responses/**/*', {cwd:root})
+            .find(file => lstatSync(join(root, file)).isSymbolicLink());
+        assert(alias, 'No captured response aliases');
+        const path = '/' + alias.split(sep).join('/');
+        const target = await fs.readlink(path);
+        assert(!target.includes('\\'), target);
+        const saved = await fs.getattr(posix.resolve(posix.dirname(path), target));
+        assert.equal(saved.type, 'file');
+    }
     for (const file of indexes) {
         const records = readFileSync(join(cwd, file), 'utf8').trimEnd().split('\n').map(line => JSON.parse(line));
         assert(records.some(r => r.type === 'Snapshot' && r.status === 'sealed'), file);

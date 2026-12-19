@@ -121,10 +121,11 @@ if ($Stage -eq 'Capture') {
                 # Report the browser hooks for each URL. A sealed snapshot
                 # can still contain a failed navigation or screenshot.
                 Write-Host $index.Directory.Parent.Name
+                $missingHashes = !(Test-Path -LiteralPath (Join-Path $index.Directory.FullName 'hashes/hashes.json'))
                 foreach ($line in [IO.File]::ReadLines($index.FullName)) {
                     # A killed hook can leave ArchiveResult.output_str empty.
                     # Read its diagnostic stream without dumping its environment.
-                    if ($newImages.Count -ne $urls.Count -and $line -match '"type":\s*"Process"') {
+                    if (($missingHashes -or $newImages.Count -ne $urls.Count) -and $line -match '"type":\s*"Process"') {
                         # A snapshot can seal before screenshot starts. Include
                         # timings for preceding hooks without exposing the
                         # process environment, arguments or captured HTML.

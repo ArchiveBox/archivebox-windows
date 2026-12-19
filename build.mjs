@@ -54,11 +54,17 @@ await bundle('NODE-LICENSE.txt','https://raw.githubusercontent.com/nodejs/node/v
 
 // CI transfers the exact disk built from the promoted dev manifest. A
 // local build can reuse a verified main run without a Docker installation.
-const disk = join(out, 'archivebox.erofs');
+const guest = process.env.WSL_SHA256 ? 'archivebox.tar.zst' : 'archivebox.erofs';
+const disk = join(out, guest);
 if (process.env.GITHUB_ACTIONS || process.env.GUEST_SHA256) {
-    if (await hash('guest/archivebox.erofs') !== process.env.GUEST_SHA256)
-        throw Error('Unkernel disk digest mismatch');
-    for (const file of ['archivebox.erofs', 'version.json']) await cp(join('guest', file), join(out, file));
+    if (await hash(join('guest',guest)) !== process.env.GUEST_SHA256)
+        throw Error('Guest disk digest mismatch');
+    if (process.env.WSL_SHA256) {
+        if (await hash('guest/wsl.tar.gz') !== process.env.WSL_SHA256) throw Error('WSL bootstrap digest mismatch');
+        await cp('guest/wsl.tar.gz',join(out,'wsl.tar.gz'));
+        for (const file of ['wsl.sh','wsl.mjs']) await cp(file,join(out,file));
+    }
+    for (const file of [guest, 'version.json']) await cp(join('guest', file), join(out, file));
 } else {
     const repo = 'ArchiveBox/archivebox-windows';
     const run = execFileSync('gh', ['run','list','-R',repo,'-w','windows.yml','-b','main','-s','success',

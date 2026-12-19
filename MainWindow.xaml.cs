@@ -32,7 +32,9 @@ public partial class MainWindow : Window
     private string pending = Snapshots;
     private readonly string script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"embedded.js"));
     private string ArchiveFolder => Path.Combine(settings.DirectoryPath,"data","archive");
-    private bool NewDisk => !File.Exists(Path.Combine(settings.DirectoryPath,"archivebox.img"));
+    private static bool HasDisk(string folder) => File.Exists(Path.Combine(folder,"archivebox.img")) ||
+        File.Exists(Path.Combine(folder,"WSL","ext4.vhdx"));
+    private bool NewDisk => !HasDisk(settings.DirectoryPath);
     private bool UsingLocal => account != null && account.Origin == server.Origin;
 
     public MainWindow()
@@ -562,7 +564,7 @@ public partial class MainWindow : Window
     {
         var picker = new OpenFolderDialog {Title = "Choose an ArchiveBox server folder"};
         if (picker.ShowDialog() != true || picker.FolderName == settings.DirectoryPath) return;
-        if (Directory.EnumerateFileSystemEntries(picker.FolderName).Any() && !File.Exists(Path.Combine(picker.FolderName,"archivebox.img")))
+        if (Directory.EnumerateFileSystemEntries(picker.FolderName).Any() && !HasDisk(picker.FolderName))
         {
             Status.Text = "Choose an empty folder or a folder with an ArchiveBox VM.";
             return;

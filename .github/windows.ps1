@@ -229,6 +229,9 @@ try {
             Write-Host $phase
         }
         Write-Host $state
+        if ($current -like '*exited*' -or $current -like '*failed*' -or $current -like '*Command failed*') {
+            throw "Local server failed: $current"
+        }
         if ($state -eq 'Connected') {
             if (Test-Path "$folder/index.sqlite3") { throw 'Unexpected startup index export' }
             break
@@ -348,6 +351,15 @@ try {
     [pscredential]::new($origin,$token) | Export-Clixml $credentials
 } catch {
     Save-Screen 'Failure'
+    if ($phase -and $phase -ne 'Connected') {
+        $logButton = $window.FindFirst($tree,[Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::NameProperty, 'Server log'))
+        if ($logButton) {
+            $logButton.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $log = (Find-Control 'Log').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
+            $log.Split([char]10) | Select-Object -Last 15 | ForEach-Object { Write-Host $_.Replace($password,'***') }
+        }
+    }
     Get-EventLog -LogName Application -Source '.NET Runtime' -Newest 2 -ErrorAction SilentlyContinue | Format-List Message
     throw
 }

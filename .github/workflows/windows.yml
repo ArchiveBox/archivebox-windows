@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      wsl:
+        description: Build and test the x64 WSL 2 guest
+        type: boolean
+        default: false
       url:
         description: Time one public URL in the packaged app
         type: string
@@ -17,7 +21,7 @@ permissions:
   actions: read
 concurrency:
   # Manual URL measurements have separate artifacts and never publish.
-  group: windows-${{ inputs.url && github.run_id || github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: windows-${{ (inputs.url || inputs.wsl) && github.run_id || github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -40,25 +44,40 @@ jobs:
 
   guest:
     needs: dev
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ inputs.wsl && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
     outputs:
-      sha256: ${{ steps.disk.outputs.sha256 }}
+      sha256: ${{ steps.disk.outputs.sha256 || steps.wsl.outputs.sha256 }}
+      bootstrap: ${{ steps.wsl.outputs.bootstrap }}
     steps:
-      # Pin only the disk builder. The emulated CPU is ARM64
-      # even for the x64 desktop client.
+      # Both guests use the same pinned desktop provisioning scripts.
       - uses: actions/checkout@v7
         with:
+          path: unkernel
           repository: ArchiveBox/archivebox-unkernel
           ref: a5d1acf3a09563d99810c69550ef6e280e663020
           persist-credentials: false
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: actions/checkout@v7
+        if: inputs.wsl
+        with:
+          path: windows
+          persist-credentials: false
+      - name: Build the x64 WSL 2 guest
+        id: wsl
+        if: inputs.wsl
+        env:
+          ARCHIVEBOX_DEV_DIGEST: ${{ needs.dev.outputs.amd64 }}
+        run: |
+          cd windows
+          bash .github/build-wsl.sh
       - name: Build the offline desktop disk from archivebox:dev
+        if: ${{ !inputs.wsl }}
         id: disk
         env:
           ARCHIVEBOX_DEV_DIGEST: ${{ needs.dev.outputs.arm64 }}
         run: |
           set -euo pipefail
-          ./build-image.sh "$RUNNER_TEMP/distro" "$RUNNER_TEMP/guest" desktop
+          ./unkernel/build-image.sh "$RUNNER_TEMP/distro" "$RUNNER_TEMP/guest" desktop
           cd "$RUNNER_TEMP/guest"
           jq -e --arg image "archivebox/archivebox:dev@$ARCHIVEBOX_DEV_DIGEST" '.image == $image' version.json
           echo "sha256=$(sha256sum archivebox.erofs | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -105,6 +124,7 @@ jobs:
           path: guest
       - run: node build.mjs
         env:
+          WSL_SHA256: ${{ needs.guest.outputs.bootstrap }}
           GUEST_SHA256: ${{ needs.guest.outputs.sha256 }}
       # The desktop job launches the extracted public ZIP, including its
       # exact runtime and guest. Never package the test-instrumented directory.
@@ -227,7 +247,12 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$file"
           echo "${DIGEST#sha256:}  $file" | sha256sum -c -
           unzip -tq "$file"
-          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs archive.mjs tailnet.mjs embedded.js archivebox.erofs version.json; do
+          guest=archivebox.erofs
+          if [[ '${{ inputs.wsl }}' == true ]]; then
+            guest=archivebox.tar.zst
+            unzip -Z1 "$file" wsl.tar.gz wsl.mjs wsl.sh
+          fi
+          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs archive.mjs tailnet.mjs embedded.js "$guest" version.json; do
             unzip -Z1 "$file" "$entry"
           done
       - uses: actions/checkout@v7

@@ -2,7 +2,11 @@
 set -eu
 # Unkernel can recover from a damaged data disk by booting into RAM. Never
 # start a collection there, since it would disappear when the window closes.
-grep -qx 'upper=data' /run/kw-base || { echo "Cannot mount the ArchiveBox data disk" >&2; exit 1; }
+if [[ ${3:-} == wsl ]]; then
+    [[ $(stat -f -c %T "$HOME") == ext2/ext3 ]] && mountpoint -q "$HOME" || exit 1
+else
+    grep -qx 'upper=data' /run/kw-base || { echo "Cannot mount the ArchiveBox data disk" >&2; exit 1; }
+fi
 source /opt/archivebox/env.sh
 cd "$HOME/data"
 mountpoint -q archive || { echo "Cannot mount the Windows archive folder" >&2; exit 1; }

@@ -30,17 +30,12 @@ mkdir -p /run/archive
 mount --bind "$data/archive" /run/archive
 mount --bind "$data/.export" /server/mnt/export
 umount /run/drive
-# DrvFS can append at a stale EOF when hooks finish together. Even
-# pwrite ignores its offset on Linux if the underlying handle still has
-# O_APPEND. With writeback enabled mergerfs clears that flag and the
-# kernel assigns each writer its range on a single inode. Revalidate on
-# open so downstream hooks also see changes made in Explorer.
-# A single drive needs no placement policy or free-space comparison
-# per create. Keep directory listings live as hooks replace temporary files.
-# Keep read-ahead requests ordered and within a single 64 KiB transfer
-# to DrvFS. Parallel reads on separate files still run independently.
-mergerfs -o cache.files=auto-full,cache.writeback=true,max_read=65536,async_read=false \
-    -o cache.attr=5,cache.entry=5,cache.negative_entry=1,minfreespace=0,category.create=ff,cache.statfs=30 \
+# All writers share one Linux inode, so FUSE assigns append offsets
+# under its inode lock. Keep unrelated files parallel. Large writes avoid
+# splitting every PDF and WACZ into 4 KiB Windows requests. Check size
+# and mtime on each open before downstream readers reuse cached pages.
+bindfs --multithreaded --create-as-mounter \
+    -o big_writes,auto_cache,ac_attr_timeout=0,negative_timeout=1,attr_timeout=5,entry_timeout=5 \
     /run/archive /server/home/user/data/archive
 mount -t proc proc /server/proc
 mount -t sysfs -o ro sysfs /server/sys

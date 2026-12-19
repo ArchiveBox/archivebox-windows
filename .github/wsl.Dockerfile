@@ -12,11 +12,24 @@ RUN mkdir -p /home/user /etc/sudoers.d && touch /etc/sudoers.d/kw-user && \
 RUN --network=none sudo -Hu user bash /tmp/provision-image.sh check 1 && rm /tmp/provision-image.sh
 COPY setup.sh index.sh /mnt/archivebox/
 
+FROM debian:trixie-slim AS bindfs
+# bindfs uses pwrite with the offset supplied by FUSE. On Linux O_APPEND
+# overrides that offset, making DrvFS choose EOF a second time. Use the
+# kernel's offsets for both newly created and existing files.
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources && \
+    apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev make libfuse-dev pkg-config dpkg-dev && \
+    apt-get source bindfs && cd bindfs-*/ && \
+    test "$(grep -c 'int flags = fi->flags;' src/bindfs.c)" = 2 && \
+    sed -i 's/int flags = fi->flags;/int flags = fi->flags \& ~O_APPEND;/' src/bindfs.c && \
+    ./configure && make -j2 -C src && install -s src/bindfs /usr/local/bin/bindfs && \
+    tar czf /usr/local/bindfs-source.tar.gz --exclude='*.o' --exclude=src/bindfs .
 FROM debian:trixie-slim AS bootstrap
-RUN apt-get update && apt-get install -y --no-install-recommends mergerfs iproute2 slirp4netns socat zstd && \
+RUN apt-get update && apt-get install -y --no-install-recommends fuse libfuse2t64 iproute2 slirp4netns socat zstd && \
     rm -rf /var/lib/apt/lists/* && \
     printf '[automount]\nenabled=false\nmountFsTab=false\n[interop]\nenabled=false\nappendWindowsPath=false\n' >/etc/wsl.conf
 
+COPY --from=bindfs /usr/local/bin/bindfs /usr/local/bin/
+COPY --from=bindfs /usr/local/bindfs-source.tar.gz /usr/local/share/
 COPY wsl.sh /usr/local/bin/archivebox-wsl
 FROM bootstrap AS pack
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]

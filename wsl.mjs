@@ -18,7 +18,9 @@ export async function startWSL(directory, origin, hosts, report) {
         await promisify(execFile)(wsl, ['--import',name,root,join(app,'wsl.tar.gz'),'--version','2'],
             {windowsHide:true, encoding:'utf16le'});
     }
-    const {image} = JSON.parse(await readFile(join(app,'version.json'),'utf8'));
+    // The packaged root includes desktop scripts as well as the dev image.
+    const {sha256} = JSON.parse(await readFile(join(app,'version.json'),'utf8'));
+    if (!/^[a-f0-9]{64}$/.test(sha256)) throw Error('Missing ArchiveBox disk digest.');
     // Keep Windows' public listener separate from WSL's loopback relay.
     const local = createServer().listen(0,'127.0.0.1');
     await once(local,'listening');
@@ -27,7 +29,7 @@ export async function startWSL(directory, origin, hosts, report) {
     const child = spawn(wsl, ['--distribution',name,'--user','root','--cd','/','--exec',
         'unshare','--mount','--pid','--fork','--kill-child','--mount-proc',
         'bash','/usr/local/bin/archivebox-wsl', directory.replaceAll('\\','/'), app.replaceAll('\\','/'),
-        image, String(port), origin, hosts], {windowsHide:true});
+        sha256, String(port), origin, hosts], {windowsHide:true});
     child.stdin.on('error', error => report({log:error.message}));
     return {child, port, ended: once(child,'close')};
 }

@@ -33,7 +33,11 @@ umount /run/drive
 # DrvFS can issue overlapping appends at a stale EOF when several hooks
 # finish together. Route all guest writers through one Linux inode so FUSE
 # serializes O_APPEND and forwards the bytes straight to the Windows folder.
-bindfs /run/archive /server/home/user/data/archive
+# libfuse 2 otherwise splits large screenshots, WACZ and PDFs into 4 KiB
+# writes. Reuse unchanged pages for downstream readers, checking the
+# Windows file size and modification time on every open. DrvFS already
+# assigns the guest UID and GID to new files.
+bindfs -o big_writes,auto_cache,ac_attr_timeout=0 --create-as-mounter /run/archive /server/home/user/data/archive
 mount -t proc proc /server/proc
 mount -t sysfs -o ro sysfs /server/sys
 mount --rbind /dev /server/dev
@@ -47,7 +51,7 @@ touch "$net"
 unshare --net="$net" true
 inside=(nsenter --net="$net")
 mkfifo /server/run/ready
-slirp4netns --configure --disable-host-loopback --ready-fd=3 --netns-type=path "$net" tap0 3>/server/run/ready &
+slirp4netns --mtu=65520 --configure --disable-host-loopback --ready-fd=3 --netns-type=path "$net" tap0 3>/server/run/ready &
 read -r -n1 </server/run/ready
 rm /server/run/ready
 "${inside[@]}" ip link set lo up

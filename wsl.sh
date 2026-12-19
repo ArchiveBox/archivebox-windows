@@ -36,8 +36,8 @@ umount /run/drive
 # kernel assigns each writer its range on a single inode. Revalidate on
 # open so downstream hooks also see changes made in Explorer.
 # A single drive needs no placement policy or free-space comparison
-# per create. Reuse directory listings while the kernel holds them open.
-mergerfs -o cache.files=auto-full,cache.writeback=true,cache.negative_entry=1,minfreespace=0,category.create=ff,cache.statfs=30,cache.readdir=true \
+# per create. Keep directory listings live as hooks replace temporary files.
+mergerfs -o cache.files=auto-full,cache.writeback=true,cache.negative_entry=1,minfreespace=0,category.create=ff,cache.statfs=30 \
     /run/archive /server/home/user/data/archive
 mount -t proc proc /server/proc
 mount -t sysfs -o ro sysfs /server/sys

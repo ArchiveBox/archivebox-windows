@@ -37,7 +37,10 @@ umount /run/drive
 # open so downstream hooks also see changes made in Explorer.
 # A single drive needs no placement policy or free-space comparison
 # per create. Keep directory listings live as hooks replace temporary files.
-mergerfs -o cache.files=auto-full,cache.writeback=true,cache.negative_entry=1,minfreespace=0,category.create=ff,cache.statfs=30 \
+# Keep read-ahead requests ordered and within a single 64 KiB transfer
+# to DrvFS. Parallel reads on separate files still run independently.
+mergerfs -o cache.files=auto-full,cache.writeback=true,max_read=65536,async_read=false \
+    -o cache.attr=5,cache.entry=5,cache.negative_entry=1,minfreespace=0,category.create=ff,cache.statfs=30 \
     /run/archive /server/home/user/data/archive
 mount -t proc proc /server/proc
 mount -t sysfs -o ro sysfs /server/sys

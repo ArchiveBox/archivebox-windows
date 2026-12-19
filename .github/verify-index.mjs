@@ -1,5 +1,6 @@
 // Check the copy a Windows application can open, independent of the VM.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { globSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -26,6 +27,7 @@ try {
             if (row.error) console.log('Hook failure', row.plugin, JSON.stringify(row.error));
         }
         assert(results.some(r => r.plugin === 'screenshot' && r.status === 'succeeded'), url);
+        assert(results.some(r => r.plugin === 'hashes' && r.status === 'succeeded'), url);
     }
     // Use guest process timestamps so host polling and screenshot uploads
     // don't get charged to hooks. Arguments may contain credentials.
@@ -48,6 +50,17 @@ try {
         const records = readFileSync(join(cwd, file), 'utf8').trimEnd().split('\n').map(line => JSON.parse(line));
         assert(records.some(r => r.type === 'Snapshot' && r.status === 'sealed'), file);
         assert(records.some(r => r.type === 'ArchiveResult' && r.plugin === 'screenshot' && r.status === 'succeeded'), file);
+        // A readable screenshot alone doesn't exercise the guest's ability
+        // to read back every saved response from the Windows volume.
+        const hashes = join(cwd, dirname(file), 'hashes');
+        const manifest = readFileSync(join(hashes, 'hashes.json'));
+        assert.equal(createHash('sha256').update(manifest).digest('hex'),
+            readFileSync(join(hashes, 'hashes.sha256'), 'utf8').trim(), file);
+        const { files } = JSON.parse(manifest);
+        const png = files.find(entry => entry.path === 'screenshot/screenshot.png');
+        assert(png, file);
+        const bytes = readFileSync(join(cwd, dirname(file), png.path));
+        assert.equal(createHash('sha256').update(bytes).digest('hex'), png.hash, file);
     }
     console.log('Verified the Windows SQLite export and all fresh URLs.');
 } finally {

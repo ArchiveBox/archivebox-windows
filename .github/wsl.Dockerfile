@@ -13,7 +13,7 @@ RUN --network=none sudo -Hu user bash /tmp/provision-image.sh check 1 && rm /tmp
 COPY setup.sh index.sh /mnt/archivebox/
 
 FROM debian:trixie-slim AS bootstrap
-RUN apt-get update && apt-get install -y --no-install-recommends bindfs iproute2 slirp4netns socat zstd && \
+RUN apt-get update && apt-get install -y --no-install-recommends mergerfs iproute2 slirp4netns socat zstd && \
     rm -rf /var/lib/apt/lists/* && \
     printf '[automount]\nenabled=false\nmountFsTab=false\n[interop]\nenabled=false\nappendWindowsPath=false\n' >/etc/wsl.conf
 

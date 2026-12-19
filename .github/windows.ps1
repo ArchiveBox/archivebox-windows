@@ -116,6 +116,13 @@ if ($Stage -eq 'Capture') {
                 foreach ($line in [IO.File]::ReadLines($index.FullName)) {
                     # A killed hook can leave ArchiveResult.output_str empty.
                     # Read its diagnostic stream without dumping its environment.
+                    if ($newImages.Count -ne $urls.Count -and $line -match '"type":\s*"Process"') {
+                        # A snapshot can seal before screenshot starts. Include
+                        # timings for preceding hooks without exposing the
+                        # process environment, arguments or captured HTML.
+                        $processRecord = $line | ConvertFrom-Json
+                        Write-Host $processRecord.hook_name $processRecord.exit_code $processRecord.started_at $processRecord.ended_at
+                    }
                     if ($line -match '"hook_name":\s*"on_Snapshot__(30_chrome_navigate|51_screenshot)"' -and $line -match '"type":\s*"Process"') {
                         $hook = $line | ConvertFrom-Json
                         if ($hook.type -eq 'Process') {

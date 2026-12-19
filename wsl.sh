@@ -30,19 +30,12 @@ mkdir -p /run/archive
 mount --bind "$data/archive" /run/archive
 mount --bind "$data/.export" /server/mnt/export
 umount /run/drive
-# DrvFS can issue overlapping appends at a stale EOF when several hooks
-# finish together. Route all guest writers through one Linux inode so FUSE
-# serializes O_APPEND and forwards the bytes straight to the Windows folder.
-# libfuse 2 otherwise splits large screenshots, WACZ and PDFs into 4 KiB
-# writes. Reuse unchanged pages for downstream readers, checking the
-# Windows file size and modification time on every open. DrvFS already
-# assigns the guest UID and GID to new files.
-# Ownership comes from DrvFS, not per-file permission rewrites. Independent
-# files can therefore run concurrently while Linux still orders appends
-# to each inode. Cache misses for a second like positive entries: hooks
-# repeatedly probe the same absent optional files. Guest creates invalidate
-# those entries immediately.
-bindfs --multithreaded --create-as-mounter -o big_writes,auto_cache,ac_attr_timeout=0,negative_timeout=1 \
+# DrvFS can append at a stale EOF when hooks finish together. Even
+# pwrite ignores its offset on Linux if the underlying handle still has
+# O_APPEND. With writeback enabled mergerfs clears that flag and the
+# kernel assigns each writer its range on a single inode. Revalidate on
+# open so downstream hooks also see changes made in Explorer.
+mergerfs -o cache.files=auto-full,cache.writeback=true,cache.negative_entry=1,minfreespace=0 \
     /run/archive /server/home/user/data/archive
 mount -t proc proc /server/proc
 mount -t sysfs -o ro sysfs /server/sys
@@ -103,4 +96,5 @@ wait -n -p finished "$pid" "$control" || exit 1
 [[ $finished == "$control" ]] || exit 1
 kill -TERM "$pid"
 wait "$pid" || [[ $? == 143 ]]
+sync -f /server/home/user/data/archive
 sync -f /home/user

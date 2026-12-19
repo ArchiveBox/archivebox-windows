@@ -1,0 +1,23 @@
+.github/verify-index.mjs
+  s_cbdca2b452bda0::t_9efcd9d410e673 5-6,49-63
+.github/windows.ps1
+  s_cbdca2b452bda0::t_a97059633dc108 124,128
+archive.mjs
+  s_cbdca2b452bda0::t_57fc3a2f934fb5 2,39-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0c6d9b0c29d0118ea9a4dd72dfe4906eb3bc75d1",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

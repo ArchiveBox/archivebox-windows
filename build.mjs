@@ -24,8 +24,7 @@ async function bundle(name, url, expected) {
     const path = join(out, name);
     if (existsSync(path) && await hash(path) === expected) return;
     const temp = path + '.partial';
-    // A release is self-contained. The desktop runtime never resolves a
-    // changing image tag or downloads code from a hosted VM or CDN.
+    // Pin the native runtime independently of the server images.
     if (existsSync(name)) await cp(name,temp,{dereference:true});
     else {
         console.log('Bundling', name);
@@ -55,6 +54,7 @@ await bundle('NODE-LICENSE.txt','https://raw.githubusercontent.com/nodejs/node/v
 // CI transfers the exact disk built from the promoted dev manifest. A
 // local build can reuse a verified main run without a Docker installation.
 // Keep the two architectures in a single package. Never resolve a new tag at launch.
+let number = Number(process.env.GITHUB_RUN_NUMBER || 0);
 if (process.env.GITHUB_ACTIONS || process.env.GUEST_SHA256) {
     for (const [file, expected] of [
         ['archivebox.erofs', process.env.GUEST_SHA256],
@@ -67,12 +67,13 @@ if (process.env.GITHUB_ACTIONS || process.env.GUEST_SHA256) {
     for (const file of ['version.json','wsl.json']) await cp(join('guest',file),join(out,file));
 } else {
     const repo = 'ArchiveBox/archivebox-windows';
-    const run = execFileSync('gh', ['run','list','-R',repo,'-w','windows.yml','-b','main','-s','success',
-        '--json','event,databaseId','--jq','[.[] | select(.event=="push" or .event=="schedule")][0].databaseId'],
-        {encoding:'utf8'}).trim();
-    if (!/^\d+$/.test(run)) throw Error('No verified Windows build available');
+    const run = JSON.parse(execFileSync('gh', ['run','list','-R',repo,'-w','windows.yml','-b','main','-s','success',
+        '--json','event,databaseId,number,displayTitle','--jq','[.[] | select(.event=="push" or .event=="schedule" or .displayTitle=="ArchiveBox dev")][0]'],
+        {encoding:'utf8'}));
+    if (!run?.databaseId) throw Error('No verified Windows build available');
+    number = run.number;
     for (const name of ['Unkernel','WSL'])
-        execFileSync('gh', ['run','download',run,'-R',repo,'-n',name,'-D',out], {stdio:'inherit'});
+        execFileSync('gh', ['run','download',String(run.databaseId),'-R',repo,'-n',name,'-D',out], {stdio:'inherit'});
 }
 const arm = JSON.parse(await readFile(join(out,'version.json'),'utf8'));
 const x64 = JSON.parse(await readFile(join(out,'wsl.json'),'utf8'));
@@ -84,4 +85,6 @@ for (const guest of [arm,x64]) {
 if (x64.sha256 !== await hash(join(out,'archivebox.tar.zst')) || !existsSync(join(out,'wsl.tar.gz')))
     throw Error('Missing or invalid WSL 2 guest');
 arm.sha256 = await hash(join(out,'archivebox.erofs'));
+x64.run = arm.run = number;
+await writeFile(join(out,'wsl.json'),JSON.stringify(x64));
 await writeFile(join(out,'version.json'),JSON.stringify(arm));

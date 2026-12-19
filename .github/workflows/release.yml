@@ -58,7 +58,7 @@ jobs:
             echo 'Waiting for the Windows workflow for this push.'
             exit 0
           fi
-          latest=$(gh run list -w windows.yml -b main --json event,databaseId,displayTitle,status --jq '[.[] | select(.status != "pending" and (.event=="push" or .event=="schedule" or (.event=="workflow_dispatch" and .displayTitle=="ArchiveBox dev")))][0].databaseId')
+          latest=$(gh run list -w windows.yml -b main -s success -L 100 --json event,databaseId,displayTitle --jq '[.[] | select(.event=="push" or .event=="schedule" or (.event=="workflow_dispatch" and .displayTitle=="ArchiveBox dev"))][0].databaseId')
           if [[ -n "$RUN" && "$RUN" != "$latest" ]]; then
             echo 'A newer Windows build supersedes this run.'
             exit 0

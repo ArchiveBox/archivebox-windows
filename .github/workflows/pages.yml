@@ -39,12 +39,13 @@ jobs:
           # Website-only updates reuse the latest verified Windows UI job.
           # A failed screenshot check must never publish diagnostic images.
           if [ -z "$RUN" ]; then
-            RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=Screenshots&per_page=100" --jq '[.artifacts[] | select(.expired==false and .workflow_run.head_branch=="main" and .workflow_run.head_repository_id==.workflow_run.repository_id)] | first.workflow_run.id')
+            RUN=$(gh run list -w windows.yml -b main -s success -L 100 --json event,databaseId,displayTitle --jq '[.[] | select(.event=="push" or .event=="schedule" or (.event=="workflow_dispatch" and .displayTitle=="ArchiveBox dev"))][0].databaseId')
           fi
           [[ "$RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" '
             .head_repository.full_name == $repo and .head_branch == "main" and
-            (.event == "push" or .event == "schedule") and .path == ".github/workflows/windows.yml"
+            .conclusion == "success" and
+            (.event == "push" or .event == "schedule" or (.event == "workflow_dispatch" and .display_title == "ArchiveBox dev")) and .path == ".github/workflows/windows.yml"
           '
           gh run view "$RUN" --json jobs | jq -e '
             any(.jobs[] | select(.name=="build") | .steps[];
@@ -88,7 +89,7 @@ jobs:
           RUN: ${{ github.event.workflow_run.id }}
           GH_REPO: ${{ github.repository }}
         run: |
-          latest=$(gh run list -w windows.yml -b main --json event,databaseId,displayTitle,status --jq '[.[] | select(.status != "pending" and (.event=="push" or .event=="schedule" or (.event=="workflow_dispatch" and .displayTitle=="ArchiveBox dev")))][0].databaseId')
+          latest=$(gh run list -w windows.yml -b main -s success -L 100 --json event,databaseId,displayTitle --jq '[.[] | select(.event=="push" or .event=="schedule" or (.event=="workflow_dispatch" and .displayTitle=="ArchiveBox dev"))][0].databaseId')
           if [[ "$RUN" != "$latest" ]]; then echo "superseded=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/deploy-pages@v5
         if: steps.latest.outputs.superseded != 'true'

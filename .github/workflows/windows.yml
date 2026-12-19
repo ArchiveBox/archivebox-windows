@@ -289,7 +289,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$file"
           echo "${DIGEST#sha256:}  $file" | sha256sum -c -
           unzip -tq "$file"
-          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs archive.mjs tailnet.mjs embedded.js desktop.sh archivebox.erofs version.json archivebox.tar.zst wsl.tar.gz wsl.mjs wsl.json; do
+          for entry in ArchiveBox.exe ArchiveBox.dll node.exe server.mjs guest.mjs archive.mjs tailnet.mjs embedded.js desktop.sh archivebox.erofs version.json archivebox.tar.zst wsl.tar.gz wsl.mjs wsl.json; do
             unzip -Z1 "$file" "$entry"
           done
       - uses: actions/checkout@v7
@@ -298,3 +298,62 @@ jobs:
           persist-credentials: false
       - name: Confirm gallery instrumentation is absent from the release
         run: unzip -p ArchiveBox-Windows-x64.zip embedded.js | cmp - source/embedded.js
+
+  images:
+    # Never publish benchmark or PR artifacts. Both VMs must pass using
+    # the identical app ZIP before installed clients see either update.
+    needs: [package, verify]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || (inputs.archivebox_dev_digest && !inputs.url))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish verified server images for installed Windows apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ARTIFACT: ${{ needs.verify.outputs.artifact }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || exit 0
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > app.zip
+          echo "${DIGEST#sha256:}  app.zip" | sha256sum -c -
+          unzip -q app.zip archivebox.erofs archivebox.tar.zst version.json wsl.json
+          for guest in 'version.json archivebox.erofs' 'wsl.json archivebox.tar.zst'; do
+            read -r info file <<< "$guest"
+            jq -e --argjson run "$GITHUB_RUN_NUMBER" '.run == $run' "$info"
+            echo "$(jq -er .sha256 "$info")  $file" | sha256sum -c -
+          done
+          # One manifest promotes both architectures together. Stage both
+          # content-addressed files first, keeping the previous pair online
+          # for clients that started a download before the switch.
+          jq -n --slurpfile arm version.json --slurpfile x64 wsl.json \
+            '{"archivebox.erofs":$arm[0], "archivebox.tar.zst":$x64[0]}' > images.json
+          if ! gh release view windows-dev >/dev/null 2>&1; then
+            gh release create windows-dev --prerelease --target "$GITHUB_SHA" --title 'Windows server images' --notes ''
+          fi
+          gh release view windows-dev --json assets > assets.json
+          echo '{}' > previous.json
+          if jq -e 'any(.assets[]; .name=="images.json")' assets.json; then
+            gh release download windows-dev -p images.json -O previous.json --clobber
+            jq -e --argjson run "$GITHUB_RUN_NUMBER" 'all(.[]; .run <= $run)' previous.json
+          fi
+          for file in archivebox.erofs archivebox.tar.zst; do
+            sha=$(jq -er --arg file "$file" '.[$file].sha256' images.json)
+            asset="$sha-$file"
+            if ! jq -e --arg file "$asset" --arg sha "sha256:$sha" 'any(.assets[]; .name==$file and .digest==$sha)' assets.json; then
+              mv "$file" "$asset"
+              gh release upload windows-dev "$asset" --clobber
+            fi
+            gh release view windows-dev --json assets | jq -e --arg file "$asset" --arg sha "sha256:$sha" 'any(.assets[]; .name==$file and .digest==$sha)'
+          done
+          gh release upload windows-dev images.json --clobber
+          gh release download windows-dev -p images.json -O - | cmp - images.json
+          jq -r '.assets[].name' assets.json | while read -r name; do
+            [[ "$name" =~ ^[a-f0-9]{64}-archivebox\.(erofs|tar\.zst)$ ]] || continue
+            if ! jq -se --arg sha "${name%%-*}" 'any(.[][]; .sha256==$sha)' previous.json images.json; then
+              gh release delete-asset windows-dev "$name" --yes
+            fi
+          done

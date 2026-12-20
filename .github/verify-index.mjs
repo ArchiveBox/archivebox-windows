@@ -12,6 +12,7 @@ try {
     const requested = process.env.ARCHIVEBOX_TEST_URL ? [process.env.ARCHIVEBOX_TEST_URL] :
         ['https://www.freebsd.org/releases/15.2R/relnotes/', 'https://archivebox.io/'];
     assert.equal(urls.length, 4 + requested.length);
+    const missing = [];
     for (const url of requested) {
         assert(urls.includes(url), 'Missing snapshot ' + url);
         // Read final results rather than counting repeated updates in JSONL.
@@ -26,8 +27,21 @@ try {
             console.log('ArchiveResult', new URL(url).hostname, row.plugin, row.hook_name, row.status, row.output_size);
             if (row.error) console.log('Hook failure', row.plugin, JSON.stringify(row.error));
         }
-        assert(results.some(r => r.plugin === 'screenshot' && r.status === 'succeeded'), url);
-        assert(results.some(r => r.plugin === 'hashes' && r.status === 'succeeded'), url);
+        for (const plugin of ['screenshot', 'hashes']) {
+            if (!results.some(r => r.plugin === plugin && r.status === 'succeeded'))
+                missing.push(`${url} missing successful ${plugin}`);
+        }
+        // The runner can seal an interrupted capture before the next hook
+        // starts. That failure lives in Snapshot.notes, not ArchiveResult.
+        // Report only traceback locations and exception types, since notes
+        // can include commands, environment variables and archived content.
+        const {notes} = db.prepare('SELECT notes FROM core_snapshot WHERE url = ?').get(url);
+        for (const line of (notes || '').split('\n')) {
+            const frame = line.match(/^\s*File "(?:[^"]*\/)?([\w.-]+\.py)", line (\d+), in ([\w<>.]+)/);
+            const error = line.match(/^([\w.]+(?:Error|Exception|Timeout)):/);
+            if (frame) console.log('Snapshot', frame[1], frame[2], frame[3]);
+            if (error) console.log('Snapshot', error[1]);
+        }
     }
     // Use guest process timestamps so host polling and screenshot uploads
     // don't get charged to hooks. Arguments may contain credentials.
@@ -41,6 +55,7 @@ try {
     `).all();
     for (const {script, exit_code, ms} of hooks)
         console.log(`${basename(script)} ${ms} ms (exit ${exit_code})`);
+    assert.deepEqual(missing, [], 'Missing outputs in the Windows index export');
     // Sealing retains historical hook lines, even if invalid. Check the
     // entire Windows copy so overlapping append writes cannot go unnoticed.
     const cwd = dirname(process.argv[2]);

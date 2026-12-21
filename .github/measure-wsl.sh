@@ -22,7 +22,7 @@ for storage in ext4 Windows; do
         mkdir "$HOME/data"
         cd "$HOME/data"
         if [[ $storage == Windows ]]; then
-            ln -s "$(mktemp -d /home/user/data/archive/measure.XXXXXXXX)" archive
+            ln -s "$(mktemp -d /mnt/export/measure.XXXXXXXX)" archive
         else
             mkdir archive
         fi

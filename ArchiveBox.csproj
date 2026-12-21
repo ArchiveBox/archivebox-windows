@@ -13,6 +13,6 @@
     <PackageReference Include="QRCoder" Version="1.9.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <Resource Include="ArchiveBox.png"/>
-    <Content Include="server.mjs;wsl.mjs;guest.mjs;archive.mjs;tailnet.mjs;setup.sh;desktop.sh;index.sh;embedded.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="server.mjs;wsl.mjs;wsl.sh;guest.mjs;archive.mjs;tailnet.mjs;setup.sh;desktop.sh;index.sh;embedded.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

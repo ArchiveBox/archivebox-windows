@@ -26,17 +26,13 @@ fi
 umount /run/package
 mkdir -p /server/{dev,proc,sys,run,tmp,mnt/export}
 mount --bind /home/user /server/home/user
-mkdir -p /run/archive
-mount --bind "$data/archive" /run/archive
+mkdir -p /server/mnt/windows
+mount --bind "$data/archive" /server/mnt/windows
 mount --bind "$data/.export" /server/mnt/export
 umount /run/drive
-# All writers share one Linux inode, so FUSE assigns append offsets
-# under its inode lock. Keep unrelated files parallel. Large writes avoid
-# splitting every PDF and WACZ into 4 KiB Windows requests. Check size
-# and mtime on each open before downstream readers reuse cached pages.
-bindfs --multithreaded --create-as-mounter \
-    -o big_writes,auto_cache,ac_attr_timeout=0,negative_timeout=1,attr_timeout=5,entry_timeout=5 \
-    /run/archive /server/home/user/data/archive
+# Keep the mountpoint check shared with Unkernel. The archive is now
+# part of the same persistent ext4 home as the database and scratch files.
+mount --bind /home/user/data/archive /server/home/user/data/archive
 mount -t proc proc /server/proc
 mount -t sysfs -o ro sysfs /server/sys
 mount --rbind /dev /server/dev
@@ -69,6 +65,29 @@ socat "TCP4-LISTEN:$4,bind=127.0.0.1,reuseaddr,fork" UNIX-CONNECT:/server/run/ht
 guest=("${inside[@]}" setpriv --no-new-privs chroot --userspec=1000:1000 --groups=1000 /server
        /usr/bin/env -i HOME=/home/user USER=user LOGNAME=user LANG=C.UTF-8
        PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash)
+# Import the Windows tree before the first local write. A failed or
+# interrupted import must never turn a partial copy into the source.
+archive=/home/user/data/archive
+copy=("${guest[@]}" -c 'exec rsync -rlt --safe-links --omit-dir-times "$@"' rsync)
+if [[ ! -e /home/user/.archive-imported ]]; then
+    echo 'ARCHIVEBOX_STARTUP Importing archive…'
+    "${copy[@]}" --checksum /mnt/windows/ "$archive/"
+    sync -f "$archive"
+    touch /home/user/.archive-imported
+fi
+# Publish by rename. Keep displaced Windows files outside the mirror.
+publish() {
+    "${copy[@]}" --delete-delay --backup-dir=/mnt/export/displaced "$archive/" /mnt/windows/ </dev/null
+}
+# A single publisher never races itself. The next full pass reconciles
+# changing files and interrupted transfers without a per-file journal.
+(
+    while [[ ! -e /server/run/stopping ]]; do
+        publish || echo 'ArchiveBox archive sync incomplete' >&2
+        sleep 5
+    done
+) &
+publisher=$!
 IFS= read -r username
 IFS= read -r password
 # stdin remains a private control pipe. Its EOF also stops an orphaned server.
@@ -94,11 +113,11 @@ exec 8<&0
 control=$!
 wait -n -p finished "$pid" "$control" || exit 1
 [[ $finished == "$control" ]] || exit 1
-# Flush and unmount the Linux view before syncing the backing Windows
-# mount. Otherwise exiting the PID namespace kills its filesystem daemon.
 trap 'echo "ArchiveBox shutdown failed at line $LINENO ($?)" >&2' ERR
 kill -TERM "$pid"
 wait "$pid" || { status=$?; [[ $status == 143 ]] || { echo "Server exit $status" >&2; exit "$status"; }; }
-umount /server/home/user/data/archive
-sync -f /run/archive
+touch /server/run/stopping
+wait "$publisher"
+publish
+sync -f /server/mnt/windows
 sync -f /home/user

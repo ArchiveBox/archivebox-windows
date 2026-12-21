@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { serverImage } from './guest.mjs';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
@@ -44,7 +44,9 @@ export async function startWSL(directory, origin, hosts, report) {
     local.close();
     const child = spawn(wsl, ['--distribution',name,'--user','root','--cd','/','--exec',
         'unshare','--mount','--pid','--fork','--kill-child','--mount-proc',
-        'bash','/usr/local/bin/archivebox-wsl', directory.replaceAll('\\','/'), image.directory.replaceAll('\\','/'),
+        // The imported distro survives app upgrades. Launch the script from
+        // this package so existing VHDX files use the same storage policy.
+        'bash','-c',readFileSync(join(app,'wsl.sh'),'utf8'),'archivebox-wsl', directory.replaceAll('\\','/'), image.directory.replaceAll('\\','/'),
         image.sha256, String(port), origin, hosts], {windowsHide:true});
     child.stdin.on('error', error => report({log:error.message}));
     return {child, port, sha256:image.sha256, ended: once(child,'close')};

@@ -11,10 +11,28 @@ for process in /proc/[0-9]*/comm; do
 done
 exec nsenter -t "$supervisor" --mount --pid -- nsenter --net=/run/archivebox.net \
     setpriv --no-new-privs chroot --userspec=1000:1000 --groups=1000 /server \
-    /usr/bin/env -i USER=user LOGNAME=user LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
+    /usr/bin/env -i USER=user LOGNAME=user LANG=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     /bin/bash -seu -- "$1" <<'GUEST'
 source /opt/archivebox/env.sh
+export VIRTUAL_ENV=/venv
 echo "CPUs: $(nproc), memory: $(grep MemTotal /proc/meminfo)"
+# Count the launch contexts actually cached after the desktop capture.
+# Keep credentials and per-user settings out of the benchmark log.
+uv run --offline --no-project --python /venv/bin/python python - <<'PY'
+import json, os
+from collections import Counter
+import abxpkg
+from abxpkg.cli import _cached_records
+for name in ("python3", "node"):
+    counts = Counter()
+    for record in _cached_records(os.environ["ABXPKG_LIB_DIR"], list(abxpkg.ALL_PROVIDER_NAMES), name):
+        for plan in record.get("script_exec_plans", {}).values():
+            context = json.loads(plan["run_context"])
+            path = context["exec_env_inputs"]["PATH"]
+            venv = context["base"]["abxpkg_env"].get("VIRTUAL_ENV")
+            counts[("/run/kw/bin" in path, venv == "/venv")] += 1
+    print(name, "plans by (Unkernel PATH, active venv)", counts)
+PY
 for storage in ext4 Windows; do
     (
         export HOME=$(mktemp -d /home/user/measure.XXXXXXXX)

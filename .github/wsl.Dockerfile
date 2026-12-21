@@ -9,7 +9,7 @@ COPY --from=unkernel image-env.sh /opt/archivebox/env.sh
 COPY --from=unkernel provision-image.sh /tmp/provision-image.sh
 RUN mkdir -p /home/user /etc/sudoers.d && touch /etc/sudoers.d/kw-user && \
     bash /tmp/provision-image.sh && rm /etc/sudoers.d/kw-user /sbin/init
-RUN --network=none sudo -Hu user bash /tmp/provision-image.sh check 1 && rm /tmp/provision-image.sh
+RUN --network=none sudo -Hu user bash /tmp/provision-image.sh check 1 wsl && rm /tmp/provision-image.sh
 COPY setup.sh desktop.sh index.sh /mnt/archivebox/
 
 FROM debian:trixie-slim AS bindfs

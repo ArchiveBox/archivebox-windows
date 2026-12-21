@@ -1,0 +1,23 @@
+.github/wsl.Dockerfile
+  s_cbdca2b452bda0::t_da947d31c94f02 12
+.github/measure-wsl.sh
+  s_cbdca2b452bda0::t_da947d31c94f02 14,17,19-35
+.github/workflows/windows.yml
+  s_cbdca2b452bda0::t_da947d31c94f02 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9d848b4619f1fe423253157503b02fbe9368d3a5",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

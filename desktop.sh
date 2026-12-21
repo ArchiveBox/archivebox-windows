@@ -24,7 +24,7 @@ CHROME_ARGS=$(node -p '
     const args = require(process.argv[1]).properties.CHROME_ARGS.default;
     // Keep Skia CPU optimizations on the software rendering path.
     const omit = new Set(["--disable-lazy-loading", "--autoplay-policy=no-user-gesture-required",
-        "--disable-gesture-requirement-for-media-playback", "--disable-skia-runtime-opts"]);
+        "--disable-gesture-requirement-for-media-playback", "--disable-skia-runtime-opts", "--disable-partial-raster"]);
     JSON.stringify(args.filter(arg => !omit.has(arg)))
 ' "${plugins[0]}/chrome/config.json")
 export CHROME_ARGS
@@ -49,3 +49,6 @@ export OPENCODE_ENABLED=true
 # Keep the desktop client on the ASGI worker that owns OpenCode. Other
 # workers must probe the busy agent again on every inbound UI request.
 export WEB_CONCURRENCY=1
+# Benchmark opt-in capture formats against a public URL in this CI guest.
+export MEGA_ENABLED=true OPENTIMESTAMPS_ENABLED=true TLSNOTARY_ENABLED=true
+export PDF_ENABLED=true OPENDATALOADER_ENABLED=true

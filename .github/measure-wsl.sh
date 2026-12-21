@@ -30,6 +30,24 @@ for storage in ext4 Windows; do
         echo "Archive on $storage ($(stat -Lf -c %T archive))"
         time archivebox add --depth=0 "$1" >add.log 2>&1 || { tail add.log; exit 1; }
         tail -4 add.log
+        # Compare the same subprocesses on both filesystems. The script
+        # basename and timings are enough, never print argv or environment.
+        uv run --offline --no-project --python /venv/bin/python python - <<'PY'
+from pathlib import Path
+import sqlite3
+
+db = sqlite3.connect('file:index.sqlite3?mode=ro', uri=True)
+for script, start, duration, code in db.execute("""
+SELECT json_extract(cmd, '$[0]') AS script,
+       round((julianday(started_at) - julianday(min(started_at) OVER ())) * 86400000),
+       round((julianday(ended_at) - julianday(started_at)) * 86400000), exit_code
+FROM machine_process
+WHERE script GLOB '*/on_Snapshot__*' OR script GLOB '*/on_CrawlSetup__*'
+ORDER BY started_at
+"""):
+    print(f"{Path(script).name} {duration} ms (exit {code}) at +{start} ms")
+db.close()
+PY
         for snap in archive/users/*/snapshots/*/*/*; do
             test -s "$snap/screenshot/screenshot.png"
             test -s "$snap/hashes/hashes.sha256"

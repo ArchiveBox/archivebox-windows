@@ -76,14 +76,21 @@ if ($Stage -eq 'Capture') {
     $process.Refresh()
     $last = ''
     $progress = [Diagnostics.Stopwatch]::StartNew()
+    $scan = [Diagnostics.Stopwatch]::StartNew()
     $latencies = @()
     do {
         if ($process.HasExited) { throw 'ArchiveBox quit during capture' }
-        # Measure the existing requests, without creating more load in the VM.
+        # Sample seal time to within one poll for the single-URL benchmark.
+        # Keep the full Windows directory walk at its normal cadence.
         $request = [Diagnostics.Stopwatch]::StartNew()
         $fresh = Invoke-RestMethod -Uri "${origin}api/v1/core/snapshots?limit=$expected" -Headers $headers -TimeoutSec 60
         $latencies += $request.ElapsedMilliseconds
         $complete = @($fresh.items | Where-Object { $_.status -eq 'sealed' })
+        if ($env:ARCHIVEBOX_TEST_URL -and $last -and $complete.Count -ne $expected -and $scan.Elapsed.TotalSeconds -lt 10) {
+            Start-Sleep -Seconds 1
+            continue
+        }
+        $scan.Restart()
         # During cleanup a noresults hook's empty directory can disappear
         # between enumerating its parent and descending into it. Count the
         # remaining files for progress, but require a full walk at seal.
@@ -158,7 +165,8 @@ if ($Stage -eq 'Capture') {
             break
         }
         if ($progress.Elapsed.TotalMinutes -ge 6) { throw "No crawl progress for six minutes. $current" }
-        Start-Sleep -Seconds 10
+        if ($env:ARCHIVEBOX_TEST_URL) { Start-Sleep -Seconds 1 }
+        else { Start-Sleep -Seconds 10 }
     } while ($true)
     return
 }

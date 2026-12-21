@@ -33,7 +33,13 @@ if [[ ${3:-} == wsl ]]; then
     # each rendered frame plus a minimum dwell between scrolls, keeping
     # the same scroll distance, expansion and pending-request checks.
     export CHROME_ARGS_EXTRA='["--disable-gpu","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
-    export INFINISCROLL_SCROLL_DELAY=750
+    export INFINISCROLL_SCROLL_DELAY=500
+    # LiteParse pins each native parser to one worker. Process independent
+    # documents together, bounding the number of decoded images in memory.
+    cpus=$(nproc)
+    if (( cpus > 2 )); then
+        export LITEPARSE_PARALLEL_WORKERS=$((cpus > 4 ? 4 : cpus))
+    fi
 else
     export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
 fi

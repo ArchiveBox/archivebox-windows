@@ -36,9 +36,11 @@ try {
         // Report only traceback locations and exception types, since notes
         // can include commands, environment variables and archived content.
         const {notes} = db.prepare('SELECT notes FROM core_snapshot WHERE url = ?').get(url);
-        for (const line of (notes || '').split('\n')) {
+        for (const entry of (notes || '').split('\n')) {
+            // Nested cleanup errors have traceback frames prefixed with "|".
+            const line = entry.replace(/^[\s|+]+/, '');
             const frame = line.match(/^\s*File "(?:[^"]*\/)?([\w.-]+\.py)", line (\d+), in ([\w<>.]+)/);
-            const error = line.match(/^([\w.]+(?:Error|Exception|Timeout)):/);
+            const error = line.match(/^([\w.]*(?:Error|Exception|Timeout|ExceptionGroup)):/);
             if (frame) console.log('Snapshot', frame[1], frame[2], frame[3]);
             if (error) console.log('Snapshot', error[1]);
         }
@@ -47,14 +49,15 @@ try {
     // don't get charged to hooks. Arguments may contain credentials.
     const hooks = db.prepare(`
         SELECT json_extract(cmd, '$[0]') AS script, exit_code,
+               round((julianday(started_at) - julianday(min(started_at) OVER ())) * 1000 * 86400) AS offset_ms,
                round((julianday(ended_at) - julianday(started_at)) * 86400000) AS ms
         FROM machine_process
         WHERE ended_at IS NOT NULL AND
               (script GLOB '*/on_CrawlSetup__*' OR script GLOB '*/on_Snapshot__*')
         ORDER BY started_at
     `).all();
-    for (const {script, exit_code, ms} of hooks)
-        console.log(`${basename(script)} ${ms} ms (exit ${exit_code})`);
+    for (const {script, exit_code, ms, offset_ms} of hooks)
+        console.log(`${basename(script)} ${ms} ms (exit ${exit_code}) at +${offset_ms} ms`);
     assert.deepEqual(missing, [], 'Missing outputs in the Windows index export');
     // Sealing retains historical hook lines, even if invalid. Check the
     // entire Windows copy so overlapping append writes cannot go unnoticed.

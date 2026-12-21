@@ -25,8 +25,10 @@ CHROME_ARGS=$(node -p '
     // Keep Skia CPU optimizations on the software rendering path.
     const omit = new Set(["--disable-lazy-loading", "--autoplay-policy=no-user-gesture-required",
         "--disable-gesture-requirement-for-media-playback", "--disable-skia-runtime-opts"]);
+    // On WSL reuse unchanged tiles during scroll and live previews.
+    if (process.argv[2] === "wsl") omit.add("--disable-partial-raster");
     JSON.stringify(args.filter(arg => !omit.has(arg)))
-' "${plugins[0]}/chrome/config.json")
+' "${plugins[0]}/chrome/config.json" "${3:-}")
 export CHROME_ARGS
 if [[ ${3:-} == wsl ]]; then
     # Native Chromium can choose its own raster thread count. Wait for

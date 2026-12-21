@@ -34,7 +34,10 @@ umount /run/drive
 # under its inode lock. Keep unrelated files parallel. Large writes avoid
 # splitting every PDF and WACZ into 4 KiB Windows requests. Check size
 # and mtime on each open before downstream readers reuse cached pages.
-bindfs --multithreaded --create-as-mounter \
+# DrvFS synthesizes executable bits for ordinary NTFS files. Show the
+# non-executable mode ArchiveBox requires up front, or every inventory
+# tries to chmod each file across the VM boundary. Keep directory search.
+bindfs --multithreaded --create-as-mounter --perms=fa-x \
     -o big_writes,auto_cache,ac_attr_timeout=0,negative_timeout=1,attr_timeout=5,entry_timeout=5 \
     /run/archive /server/home/user/data/archive
 mount -t proc proc /server/proc

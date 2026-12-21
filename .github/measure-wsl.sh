@@ -51,6 +51,10 @@ PY
         for snap in archive/users/*/snapshots/*/*/*; do
             test -s "$snap/screenshot/screenshot.png"
             test -s "$snap/hashes/hashes.sha256"
+            if [[ $storage == Windows ]]; then
+                test -x "$snap/screenshot"
+                test ! -x "$snap/screenshot/screenshot.png"
+            fi
         done
     )
 done

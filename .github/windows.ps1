@@ -216,6 +216,15 @@ if ($Stage -eq 'Stop') {
     if ((Get-Item $index).LastWriteTimeUtc -ne $written) { throw 'Server shutdown replaced the exported index' }
     & "$PWD/dist/win-x64/node.exe" "$PSScriptRoot/verify-index.mjs" $index
     if ($LASTEXITCODE) { throw 'Invalid Windows index export' }
+    if ($env:ARCHIVEBOX_EXPECT_VM -eq 'WSL') {
+        # With the writer stopped, compare every directory, file byte and
+        # relative link on both sides, including the four restored articles.
+        $distro = (wsl.exe --list --quiet | ForEach-Object { $_.Replace([string][char]0,'').Trim() } | Where-Object { $_ -match '^ArchiveBox-[0-9a-f]{24}$' })
+        $compare = 'mkdir -p /run/drive && mount -t drvfs "${1:0:2}" /run/drive -o ro && diff -qr --no-dereference /home/user/data/archive "/run/drive${1:2}/archive"'
+        wsl.exe -d $distro -u root --cd / --exec unshare --mount bash -c $compare verify $folder.Replace('\','/')
+        if ($LASTEXITCODE) { throw 'The Windows archive differs from ext4' }
+        Write-Host 'Verified the entire Windows archive against ext4.'
+    }
     return
 }
 
@@ -334,7 +343,7 @@ try {
     # Leave the agent's live session before launching the local browser.
     Invoke-Control 'AddURLs'
 
-    # Verify a new crawl writes directly through to Explorer, with the same
+    # Verify a new crawl appears in Explorer, with the same
     # unfiltered plugin selection as the app's Add URLs page.
     $links = @{urls=$urls; tag='software'} | ConvertTo-Json
     $started = [Diagnostics.Stopwatch]::GetTimestamp()

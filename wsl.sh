@@ -24,9 +24,8 @@ if [[ $(cat /server/.digest 2>/dev/null || true) != "$3" ]]; then
     mv /incoming /server
 fi
 umount /run/package
-mkdir -p /server/{dev,proc,sys,run,tmp,mnt/export}
+mkdir -p /server/{dev,proc,sys,run,tmp,mnt/export,mnt/windows}
 mount --bind /home/user /server/home/user
-mkdir -p /server/mnt/windows
 mount --bind "$data/archive" /server/mnt/windows
 mount --bind "$data/.export" /server/mnt/export
 umount /run/drive
@@ -68,23 +67,32 @@ guest=("${inside[@]}" setpriv --no-new-privs chroot --userspec=1000:1000 --group
 # Import the Windows tree before the first local write. A failed or
 # interrupted import must never turn a partial copy into the source.
 archive=/home/user/data/archive
-copy=("${guest[@]}" -c 'exec rsync -rlt --safe-links --omit-dir-times "$@"' rsync)
-if [[ ! -e /home/user/.archive-imported ]]; then
+copy=("${guest[@]}" -c 'exec nice -n 15 rsync -rlt --safe-links --omit-dir-times "$@"' rsync)
+if [[ ! -e /home/.archive-imported ]]; then
     echo 'ARCHIVEBOX_STARTUP Importing archive…'
     "${copy[@]}" --checksum /mnt/windows/ "$archive/"
     sync -f "$archive"
-    touch /home/user/.archive-imported
+    touch /home/.archive-imported
 fi
 # Publish by rename. Keep displaced Windows files outside the mirror.
 publish() {
-    "${copy[@]}" --delete-delay --backup-dir=/mnt/export/displaced "$archive/" /mnt/windows/ </dev/null
+    "${copy[@]}" "$@" --delete-delay --backup-dir=/mnt/export/displaced "$archive/" /mnt/windows/ </dev/null
 }
 # A single publisher never races itself. The next full pass reconciles
 # changing files and interrupted transfers without a per-file journal.
 (
     while [[ ! -e /server/run/stopping ]]; do
-        publish || echo 'ArchiveBox archive sync incomplete' >&2
-        sleep 5
+        # rsync's fast check can miss same-size rewrites in one second.
+        # Keep the last successful checksum time across app restarts.
+        check=()
+        if (( EPOCHSECONDS - $(stat -c %Y /home/.archive-imported) >= 86400 )); then check=(--checksum); fi
+        if ! publish "${check[@]}" --out-format='%i' >/run/changes; then echo 'ArchiveBox archive sync incomplete' >&2
+        elif (( ${#check[@]} )); then touch /home/.archive-imported
+        fi
+        # Back off when idle and let Stop interrupt the pause.
+        delay=5
+        if [[ ! -s /run/changes ]]; then delay=30; fi
+        while (( delay-- > 0 )) && [[ ! -e /server/run/stopping ]]; do sleep 1; done
     done
 ) &
 publisher=$!

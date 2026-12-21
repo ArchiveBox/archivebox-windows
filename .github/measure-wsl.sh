@@ -11,9 +11,10 @@ for process in /proc/[0-9]*/comm; do
 done
 exec nsenter -t "$supervisor" --mount --pid -- nsenter --net=/run/archivebox.net \
     setpriv --no-new-privs chroot --userspec=1000:1000 --groups=1000 /server \
-    /usr/bin/env -i USER=user LOGNAME=user LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
+    /usr/bin/env -i USER=user LOGNAME=user LANG=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     /bin/bash -seu -- "$1" <<'GUEST'
 source /opt/archivebox/env.sh
+export VIRTUAL_ENV=/venv
 echo "CPUs: $(nproc), memory: $(grep MemTotal /proc/meminfo)"
 for storage in ext4 Windows; do
     (

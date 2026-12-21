@@ -1,0 +1,23 @@
+wsl.sh
+  s_cbdca2b452bda0::t_64090cc4ce3cef 70-71,75,79,85-88,91-95
+  s_cbdca2b452bda0::t_06dd060cb42964 27,89-90
+.github/windows.ps1
+  s_cbdca2b452bda0::t_d97b924c03e2eb 219-222,224-227,346
+  s_cbdca2b452bda0::t_2ecb3b7bfe433e 223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e23dd4079121627475cd36778fe7301a219a92a1",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

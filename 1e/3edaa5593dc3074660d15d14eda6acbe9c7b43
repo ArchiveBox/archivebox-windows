@@ -1,0 +1,21 @@
+.github/measure-wsl.sh
+  s_cbdca2b452bda0::t_e54c97e6671f7f 54-57
+wsl.sh
+  s_cbdca2b452bda0::t_e54c97e6671f7f 37-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1e3edaa5593dc3074660d15d14eda6acbe9c7b43",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

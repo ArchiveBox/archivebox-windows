@@ -23,7 +23,7 @@ public partial class MainWindow : Window
 {
     private const string Snapshots = "admin/core/snapshot/grid/";
     private const string Agent = "admin/agent/";
-    private const string Activity = "admin/?activity=1#activity";
+    private const string Activity = "admin/activity/";
     private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private readonly Preferences settings = ArchiveBox.Preferences.Load();
     private readonly LocalServer server = new();
@@ -440,7 +440,6 @@ public partial class MainWindow : Window
                 // File drops and links navigate inside WebView2 without a
                 // sidebar click. Keep the selected destination in sync.
                 var path = uri.AbsolutePath.TrimStart('/');
-                if (path == "admin/" && uri.Fragment == "#activity") path = Activity;
                 if (path == "admin/core/snapshot/" || path.StartsWith("web/")) path = Snapshots;
                 SelectPage(path);
                 return;
@@ -454,8 +453,7 @@ public partial class MainWindow : Window
             if (Internal(uri)) core.Navigate(uri.AbsoluteUri); else Launch(uri);
         };
         core.HistoryChanged += (_,_) => UpdateState();
-        // Install the layout before the first navigation, including slow
-        // pages where a native DOM callback arrives after the first paint.
+        // Register local preview reuse before the first snapshot loads.
         await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
         web.AllowExternalDrop = true;
         core.NavigationCompleted += (_,e) => {

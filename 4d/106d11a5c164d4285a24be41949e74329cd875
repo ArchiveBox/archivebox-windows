@@ -1,0 +1,21 @@
+MainWindow.xaml
+  s_cbdca2b452bda0::t_d726c3f4338204 141-142
+MainWindow.xaml.cs
+  s_cbdca2b452bda0::t_d726c3f4338204 216-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4d106d11a5c164d4285a24be41949e74329cd875",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

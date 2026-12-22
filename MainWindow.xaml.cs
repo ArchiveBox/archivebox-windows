@@ -776,8 +776,14 @@ public partial class MainWindow : Window
                 if (!BrowserHost.IsVisible || web?.IsKeyboardFocusWithin != false) return;
                 FindInPage(e.Key);
                 break;
-            case (ModifierKeys.Control, Key.S or Key.K): ActivateTask("search"); break;
-            case (ModifierKeys.Control, Key.N): Navigate("add/"); break;
+            case (ModifierKeys.Control, Key.S or Key.K):
+                // WebView2 forwards accelerators synchronously from its HWND.
+                // Consume the key now, then move focus once Edge has returned.
+                Dispatcher.InvokeAsync(() => ActivateTask("search"));
+                break;
+            case (ModifierKeys.Control, Key.N):
+                Dispatcher.InvokeAsync(() => Navigate("add/"));
+                break;
             case (ModifierKeys.Control, Key.M): Toggle(sender,e); break;
             case (ModifierKeys.Control, Key.OemComma): ShowPreferences(); break;
             case (ModifierKeys.Control | ModifierKeys.Shift, Key.V): PasteLinks(sender,e); break;

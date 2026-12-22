@@ -354,7 +354,18 @@ try {
     [Windows.Forms.SendKeys]::SendWait('pixel')
     Start-Sleep -Milliseconds 500
     Save-Screen 'Find'
-    [Windows.Forms.SendKeys]::SendWait('{ESC}^s')
+    # Edge Find owns a separate popup. Wait for the actual page to regain
+    # focus so Ctrl+S goes to the WebView, not the closing popup.
+    [Windows.Forms.SendKeys]::SendWait('{ESC}')
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        $focused = [Windows.Automation.AutomationElement]::FocusedElement
+        if ($focused -and $focused.Current.ControlType -ne [Windows.Automation.ControlType]::Edit) { break }
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Escape did not close Find' }
+        Start-Sleep -Milliseconds 100
+    } while ($true)
+    Write-Host 'Sending Ctrl+S from' $focused.Current.ControlType.ProgrammaticName $focused.Current.Name
+    [Windows.Forms.SendKeys]::SendWait('^s')
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     while (!$search.Current.HasKeyboardFocus) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Ctrl+S did not focus Search Archive' }

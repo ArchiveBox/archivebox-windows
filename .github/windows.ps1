@@ -360,8 +360,6 @@ try {
     [DesktopDrag]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
     [void][DesktopDrag]::SetCursorPos(0,0)
     Show-Page 'Outputs'
-    Invoke-Control 'Logs'
-    Show-Page 'Logs'
     Invoke-Control 'AIAgent'
     Show-Page 'Agent'
     # Leave the agent's live session before launching the local browser.

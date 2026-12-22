@@ -352,13 +352,10 @@ try {
     # Expand the output groups in the same snapshot the reader is viewing.
     $toggle = New-Object Windows.Automation.PropertyCondition(
         [Windows.Automation.AutomationElement]::NameProperty, 'Toggle saved outputs')
-    # WebView2 exposes aria-expanded as ExpandCollapse, not Invoke.
-    # Use the same physical mouse path as the Explorer import checks.
-    $point = $window.FindFirst($tree,$toggle).GetClickablePoint()
-    [void][DesktopDrag]::SetCursorPos($point.X,$point.Y)
-    [DesktopDrag]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
-    [DesktopDrag]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
-    [void][DesktopDrag]::SetCursorPos(0,0)
+    # The disclosure sits at the edge of the replay beside the overlay
+    # scrollbar. Keyboard activation targets the button even when covered.
+    $window.FindFirst($tree,$toggle).SetFocus()
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
     Show-Page 'Outputs'
     Invoke-Control 'AIAgent'
     Show-Page 'Agent'

@@ -192,7 +192,8 @@ public partial class MainWindow : Window
     {
         void Section(string text)
         {
-            var title = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(14,16,0,5) };
+            // Center Collection alongside the Library's 44px Folders toolbar.
+            var title = new TextBlock { Text = text, FontSize = 12, LineHeight = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(14,14,0,14) };
             title.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
             Navigation.Children.Add(title);
         }
@@ -206,9 +207,9 @@ public partial class MainWindow : Window
                 Margin = new Thickness(0,1,0,1), Padding = new Thickness(11,4,4,4), BorderThickness = new Thickness(3,0,0,0), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent};
             if (path is Agent or Snapshots)
             {
-                // Align the lower edges with the 43px progress bar and 44px Library toolbar.
+                // Align AI Agent's lower edge with the 43px progress bar.
                 button.MinHeight = 40;
-                button.Margin = new Thickness(0, path == Agent ? 3 : 4, 0, 0);
+                button.Margin = new Thickness(0, path == Agent ? 3 : 0, 0, 0);
                 // Keep icons and labels aligned with rows that reserve 3px on the left.
                 button.BorderThickness = new Thickness(1);
                 button.Padding = new Thickness(13,3,3,3);
@@ -226,16 +227,17 @@ public partial class MainWindow : Window
             Navigation.Children.Add(button);
         }
         Item("AI Agent","\uE945",Agent);
-        Item("Library","\uECA5",Snapshots);
         Section("Collection");
-        Item("Crawl Jobs","\uE8AB","admin/crawls/crawl/");
-        Item("Scheduled Crawls","\uE787","admin/crawls/crawlschedule/");
-        Item("Archive Results","\uE8A5","admin/core/archiveresult/");
+        Item("Library","\uECA5",Snapshots);
         Item("Tags","\uE8EC","admin/core/tag/");
         Item("Domains","\uE774","admin/domains/");
         Item("Importers","\uE8B5","admin/importers/");
+        Item("Scheduled Crawls","\uE787","admin/crawls/crawlschedule/");
+        Item("Crawl Jobs","\uE8AB","admin/crawls/crawl/");
+        Item("Logs","\uE8A5","admin/environment/logs/");
         Section("Admin");
         Item("Admin","\uE80F","admin/");
+        Item("Archive Results","\uE8A5","admin/core/archiveresult/");
         Item("Users","\uE716","admin/auth/user/");
         Item("Personas","\uE77B","admin/personas/persona/");
         Item("API Keys","\uE8D7","admin/api/apitoken/");
@@ -246,7 +248,6 @@ public partial class MainWindow : Window
         Item("Binaries","\uE756","admin/machine/binary/");
         Item("Plugins","\uEA86","admin/environment/plugins/");
         Item("Workers","\uE90F","admin/environment/workers/");
-        Item("Logs","\uE8A5","admin/environment/logs/");
         Section("Help");
         Item("ArchiveBox Docs","\uE736","https://github.com/ArchiveBox/ArchiveBox/wiki");
         Item("Browser Extension","\uEA86","https://extension.archivebox.io/");

@@ -120,3 +120,11 @@ try {
 } finally {
     db.close();
 }
+
+// Disposable measurement only. Inspect extension failures on the public test article.
+const measurement = new DatabaseSync(process.argv[2], {readOnly:true});
+for (const row of measurement.prepare("SELECT stderr FROM machine_process WHERE cmd LIKE '%on_Snapshot__31_tlsnotary%' AND exit_code=1").all()) {
+    for (const line of row.stderr.split('\n').filter(l=>l.startsWith('[tlsnotary]') && !l.includes('correlation') && !l.includes('caller state')))
+        console.log(line.split(/[?#]/,1)[0].slice(0,180));
+}
+measurement.close();

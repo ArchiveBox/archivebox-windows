@@ -51,3 +51,6 @@ export OPENCODE_ENABLED=true
 # Keep the desktop client on the ASGI worker that owns OpenCode. Other
 # workers must probe the busy agent again on every inbound UI request.
 export WEB_CONCURRENCY=1
+# Benchmark opt-in capture formats against a public URL in this CI guest.
+export MEGA_ENABLED=true OPENTIMESTAMPS_ENABLED=true TLSNOTARY_ENABLED=true
+export PDF_ENABLED=true OPENDATALOADER_ENABLED=true

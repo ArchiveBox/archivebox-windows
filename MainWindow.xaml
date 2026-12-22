@@ -3,55 +3,114 @@
         MinWidth="660" MinHeight="530" FontSize="14" WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True" PreviewKeyDown="Shortcut" Closing="ClosingWindow"
         AllowDrop="True" PreviewDragOver="DragLink" Drop="DropLink">
+    <Window.Resources>
+        <SolidColorBrush x:Key="AddFill" Color="#26FFFFFF"/>
+        <Style x:Key="HeaderButton" TargetType="Button" BasedOn="{StaticResource Icon}">
+            <Setter Property="Foreground" Value="{DynamicResource HeaderText}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Tile" Background="{TemplateBinding Background}" CornerRadius="6"
+                                BorderBrush="Transparent" BorderThickness="2" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource HeaderHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource HeaderPressed}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource HeaderText}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Tile" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Padding" Value="5,2"/>
+        </Style>
+    </Window.Resources>
     <DockPanel>
-        <Grid DockPanel.Dock="Top" Margin="10,6,12,8">
-            <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource Icon}" ToolTip="Toggle navigation (Ctrl+M)" Content="&#xE700;" Click="Toggle"/>
-                <Button x:Name="Back" Style="{StaticResource Icon}" ToolTip="Back (Alt+Left)" Content="&#xE72B;" Click="GoBack" IsEnabled="False"/>
-                <Button x:Name="Forward" Style="{StaticResource Icon}" ToolTip="Forward (Alt+Right)" Content="&#xE72A;" Click="GoForward" IsEnabled="False"/>
-                <Button x:Name="Refresh" Style="{StaticResource Icon}" ToolTip="Refresh (F5)" Content="&#xE72C;" Click="Reload" IsEnabled="False"/>
+        <Grid DockPanel.Dock="Top" Background="{DynamicResource HeaderBrush}">
+            <StackPanel Orientation="Horizontal" Margin="10,6,0,6" HorizontalAlignment="Left">
+                <Button Style="{StaticResource HeaderButton}" ToolTip="Toggle navigation (Ctrl+M)" Content="&#xE700;" Click="Toggle"/>
+                <Border Background="{DynamicResource HeaderText}" Width="1" Opacity="0.3" Margin="6,9"/>
+                <Button x:Name="Back" Style="{StaticResource HeaderButton}" ToolTip="Back (Alt+Left)" Content="&#xE72B;" Click="GoBack" IsEnabled="False"/>
+                <Button x:Name="Forward" Style="{StaticResource HeaderButton}" ToolTip="Forward (Alt+Right)" Content="&#xE72A;" Click="GoForward" IsEnabled="False"/>
+                <Button x:Name="Refresh" Style="{StaticResource HeaderButton}" ToolTip="Refresh (F5)" Content="&#xE72C;" Click="Reload" IsEnabled="False"/>
             </StackPanel>
-            <TextBox x:Name="Search" Margin="170,0,92,0" HorizontalAlignment="Stretch" MaxWidth="540"
-                     AutomationProperties.Name="Search Archive" AutomationProperties.AcceleratorKey="Ctrl+K"
-                     ToolTip="Search Archive (Ctrl+K)" KeyDown="SearchKey" VerticalContentAlignment="Center" Padding="34,4,8,4"/>
-            <Grid Margin="170,0,92,0" MaxWidth="540" IsHitTestVisible="False">
-                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE721;"/>
-                <TextBlock Margin="36,0,0,0" VerticalAlignment="Center" Text="Search Archive" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
-                    <TextBlock.Style><Style TargetType="TextBlock">
-                        <Setter Property="Visibility" Value="Collapsed"/>
-                        <Style.Triggers><DataTrigger Binding="{Binding Text,ElementName=Search}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
-                    </Style></TextBlock.Style>
-                </TextBlock>
+            <Grid Margin="188,6" MaxWidth="560" MinHeight="36">
+                <Border Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" CornerRadius="6"/>
+                <TextBox x:Name="Search" AutomationProperties.Name="Search Archive" AutomationProperties.AcceleratorKey="Ctrl+K"
+                         ToolTip="Search Archive (Ctrl+K)" KeyDown="SearchKey" VerticalContentAlignment="Center" Padding="36,4,12,4"
+                         Background="Transparent" Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                         CaretBrush="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+                <DockPanel IsHitTestVisible="False" Margin="13,0" VerticalAlignment="Center"
+                           TextElement.Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}">
+                    <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE721;" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <DockPanel Opacity="0.78">
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text,ElementName=Search}" Value="">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                                BorderThickness="1" CornerRadius="4" Padding="6,1">
+                            <TextBlock FontSize="11" Text="Ctrl + K"/>
+                        </Border>
+                        <TextBlock Text="Search Archive" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </DockPanel>
             </Grid>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Style="{StaticResource Icon}" ToolTip="Paste URLs from clipboard (Ctrl+Shift+V)" Content="&#xE77F;" Click="PasteLinks"/>
-                <Button Style="{StaticResource Icon}" ToolTip="Open in browser" Content="&#xE8A7;" x:Name="External" Click="OpenPage" IsEnabled="False"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,10,6">
+                <Button Style="{StaticResource HeaderButton}" ToolTip="Paste URLs from clipboard (Ctrl+Shift+V)" Content="&#xE77F;" Click="PasteLinks"/>
+                <Button Style="{StaticResource HeaderButton}" ToolTip="Open in browser" Content="&#xE8A7;" x:Name="External" Click="OpenPage" IsEnabled="False"/>
             </StackPanel>
         </Grid>
-        <DockPanel x:Name="Rail" DockPanel.Dock="Left" Width="238" Margin="10,0,12,10">
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                <Button HorizontalContentAlignment="Left" HorizontalAlignment="Stretch" Padding="12,8" Click="Settings"
-                        Background="Transparent" BorderThickness="0" ToolTip="Connection Settings (Ctrl+,)" AutomationProperties.Name="Connection Settings">
+        <DockPanel x:Name="Rail" DockPanel.Dock="Left" Width="236">
+            <Grid DockPanel.Dock="Top" x:Name="AddBar" Background="{DynamicResource HeaderBrush}" MinHeight="44">
+                <Button x:Name="AddURLs" Click="AddPage" Style="{StaticResource HeaderButton}" Margin="12,2,12,6"
+                        ToolTip="Add URLs (Ctrl+N)" AutomationProperties.Name="Add URLs" AutomationProperties.AcceleratorKey="Ctrl+N"
+                        Background="{DynamicResource AddFill}" FontFamily="{Binding FontFamily,RelativeSource={RelativeSource AncestorType=Window}}" FontSize="14">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE710;" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                        <TextBlock Text="Add URLs" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <StackPanel DockPanel.Dock="Bottom" Margin="10,6,10,10">
+                <Button x:Name="SettingsButton" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch" Padding="11,8" Click="Settings"
+                        Background="Transparent" BorderThickness="3,0,0,0" BorderBrush="Transparent" ToolTip="Connection Settings (Ctrl+,)" AutomationProperties.Name="Connection Settings">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE713;" FontSize="16" VerticalAlignment="Center" Width="32"/>
                         <TextBlock Text="Connection Settings"/>
                     </StackPanel>
                 </Button>
-                <Separator Margin="0,4"/>
+                <Separator Margin="4,6"/>
                 <Button x:Name="ProgressPanel" Click="OpenActivity" ToolTip="Open live progress" AutomationProperties.Name="Open live progress"
-                        HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" BorderThickness="0" Padding="12,8" FontSize="12"
+                        HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" BorderThickness="1" Padding="12,10" FontSize="12"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE896;" Width="22" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="Summary" Text="Activity unavailable"/>
+                            <TextBlock x:Name="Summary" FontWeight="SemiBold" Text="Activity unavailable"/>
                         </StackPanel>
                         <TextBlock x:Name="Crawl" Margin="22,3,0,0" Visibility="Collapsed" TextTrimming="CharacterEllipsis"/>
-                        <StackPanel x:Name="CollectionRow" Orientation="Horizontal" Margin="0,6" Visibility="Hidden">
+                        <StackPanel x:Name="CollectionRow" Orientation="Horizontal" Margin="0,5,0,0" Visibility="Collapsed">
                             <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xEDA2;" Width="22" VerticalAlignment="Center"/>
                             <TextBlock x:Name="Collection"/>
                         </StackPanel>
-                        <DockPanel>
+                        <DockPanel Margin="0,4,0,0">
                             <Ellipse x:Name="Dot" Fill="Gray" Width="8" Height="8" Margin="2,0,12,0"/>
                             <TextBlock x:Name="Latency" DockPanel.Dock="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                             <TextBlock x:Name="Connection" Text="Disconnected" AutomationProperties.LiveSetting="Polite"/>
@@ -59,12 +118,12 @@
                     </StackPanel>
                 </Button>
             </StackPanel>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                <StackPanel x:Name="Navigation" AutomationProperties.Name="Navigation"/>
+            <ScrollViewer Margin="8,8,4,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <StackPanel x:Name="Navigation" Margin="2,2,8,2" AutomationProperties.Name="Navigation"/>
             </ScrollViewer>
         </DockPanel>
         <Grid>
-            <Border x:Name="BrowserHost" Visibility="Collapsed" Margin="0,0,8,8"/>
+            <Border x:Name="BrowserHost" Visibility="Collapsed"/>
             <ScrollViewer x:Name="Preferences" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource LayerFillColorDefaultBrush}">
                 <StackPanel Margin="20,22,20,28" MaxWidth="660">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,18">

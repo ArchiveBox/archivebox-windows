@@ -3,11 +3,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -82,6 +84,50 @@ public partial class MainWindow : Window
         UpdateState();
     }
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref uint color, int size);
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        UpdateColors();
+        SelectPage(null);
+        SystemParameters.StaticPropertyChanged += SystemChanged;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        SystemParameters.StaticPropertyChanged -= SystemChanged;
+        base.OnClosed(e);
+    }
+
+    private void SystemChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.HighContrast)) UpdateColors();
+    }
+
+    private void UpdateColors()
+    {
+        // Let Windows keep caption buttons, snap layouts and resize behavior.
+        // High contrast also needs to work when switched on while connected.
+        bool contrast = SystemParameters.HighContrast;
+        Resources["HeaderBrush"] = contrast ? SystemColors.WindowBrush : new SolidColorBrush(Color.FromRgb(0xA5,0x1C,0x50));
+        Resources["HeaderText"] = contrast ? SystemColors.WindowTextBrush : Brushes.White;
+        Resources["HeaderHover"] = contrast ? SystemColors.ControlBrush : new SolidColorBrush(Color.FromRgb(189,54,105));
+        Resources["HeaderPressed"] = contrast ? SystemColors.ControlBrush : new SolidColorBrush(Color.FromRgb(130,21,62));
+        Resources["SelectedFill"] = contrast ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(32,196,71,117));
+        Resources["SelectedLine"] = contrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromRgb(204,66,118));
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)) return;
+        const int DWMWA_CAPTION_COLOR = 35, DWMWA_TEXT_COLOR = 36;
+        const uint DWMWA_COLOR_DEFAULT = 0xffffffff;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var color = ((SolidColorBrush)Resources["HeaderBrush"]).Color;
+        uint caption = contrast ? DWMWA_COLOR_DEFAULT : (uint)(color.R | color.G << 8 | color.B << 16);
+        uint text = contrast ? DWMWA_COLOR_DEFAULT : 0xffffff;
+        DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref caption, sizeof(uint));
+        DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, ref text, sizeof(uint));
+    }
+
     private void ShowSetup(object? sender = null, RoutedEventArgs? e = null)
     {
         SetupGuide.Visibility = Visibility.Visible;
@@ -140,23 +186,25 @@ public partial class MainWindow : Window
 
     private void BuildNavigation()
     {
-        void Section(string text) => Navigation.Children.Add(new TextBlock {
-            Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(12,18,0,5)
-        });
+        void Section(string text)
+        {
+            var title = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(14,16,0,5) };
+            title.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+            Navigation.Children.Add(title);
+        }
         void Item(string name, string glyph, string path)
         {
             var row = new StackPanel {Orientation = Orientation.Horizontal};
             row.Children.Add(new TextBlock {Text = glyph, Width = 32, FontSize = 16,
                 FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), VerticalAlignment = VerticalAlignment.Center});
             row.Children.Add(new TextBlock {Text = name});
-            var button = new Button {HorizontalAlignment = HorizontalAlignment.Stretch, Content = row, Tag = path, MinHeight = 38, HorizontalContentAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0,1,0,1), Padding = new Thickness(12,4,4,4), BorderThickness = new Thickness(0), Background = Brushes.Transparent};
+            var button = new Button {HorizontalAlignment = HorizontalAlignment.Stretch, Content = row, Tag = path, MinHeight = 36, HorizontalContentAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0,1,0,1), Padding = new Thickness(11,4,4,4), BorderThickness = new Thickness(3,0,0,0), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent};
             AutomationProperties.SetName(button, name);
             AutomationProperties.SetAutomationId(button, name.Replace(" ", ""));
             button.Click += (_,_) => { if (path.StartsWith("https://")) Launch(new Uri(path)); else Navigate(path); };
             Navigation.Children.Add(button);
         }
-        Item("Add URLs","\uE710","add/");
         Item("AI Agent","\uE945","admin/agent/");
         Item("Activity","\uE9D9",Activity);
         Section("Collection");
@@ -190,20 +238,26 @@ public partial class MainWindow : Window
 
     private void SelectPage(string? path)
     {
-        foreach (var b in Navigation.Children.OfType<Button>())
+        // The web breadcrumb bar continues across the rail. Preferences and
+        // full-screen Activity have no breadcrumbs to join.
+        bool header = path != null && path != Activity;
+        AddBar.SetResourceReference(Panel.BackgroundProperty, header ? "HeaderBrush" : "LayerFillColorDefaultBrush");
+        AddURLs.Margin = header ? new Thickness(12,2,12,6) : new Thickness(12,12,12,0);
+        AddURLs.SetResourceReference(BackgroundProperty, header ? "AddFill" : "HeaderBrush");
+        AutomationProperties.SetItemStatus(AddURLs, path == "add/" ? "Selected" : "");
+        foreach (var b in Navigation.Children.OfType<Button>().Append(SettingsButton))
         {
-            if ((string)b.Tag == path)
+            if ((string?)b.Tag == path)
             {
-                b.SetResourceReference(BackgroundProperty, "SubtleFillColorSecondaryBrush");
-                b.SetResourceReference(BorderBrushProperty, "AccentFillColorDefaultBrush");
-                b.BorderThickness = new Thickness(3,0,0,0);
+                b.SetResourceReference(BackgroundProperty, "SelectedFill");
+                b.SetResourceReference(BorderBrushProperty, "SelectedLine");
                 b.FontWeight = FontWeights.SemiBold;
                 AutomationProperties.SetItemStatus(b,"Selected");
             }
             else
             {
                 b.Background = Brushes.Transparent;
-                b.BorderThickness = new Thickness(0);
+                b.BorderBrush = Brushes.Transparent;
                 b.FontWeight = FontWeights.Normal;
                 AutomationProperties.SetItemStatus(b,"");
             }
@@ -483,7 +537,7 @@ public partial class MainWindow : Window
         previous?.Dispose();
         Summary.Text = "Activity unavailable";
         Collection.Text = "";
-        CollectionRow.Visibility = Visibility.Hidden;
+        CollectionRow.Visibility = Visibility.Collapsed;
         Dot.Fill = Brushes.Gray;
         Connection.Text = "Disconnected";
         Latency.Text = "";
@@ -596,6 +650,7 @@ public partial class MainWindow : Window
     }
     private void OpenPage(object sender, RoutedEventArgs e) { if (web?.Source != null) Launch(web.Source); }
     private void Settings(object sender, RoutedEventArgs e) => ShowPreferences();
+    private void AddPage(object sender, RoutedEventArgs e) => Navigate("add/");
     private void Toggle(object sender, RoutedEventArgs e) => Rail.Visibility = Rail.IsVisible ? Visibility.Collapsed : Visibility.Visible;
     private void GoBack(object sender, RoutedEventArgs e) { if (Back.IsEnabled) web!.GoBack(); }
     private void GoForward(object sender, RoutedEventArgs e) { if (Forward.IsEnabled) web!.GoForward(); }

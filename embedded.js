@@ -57,6 +57,13 @@ function prepareArchiveBox() {
     // Include the server's 18/24 px padding in that width at every zoom.
     const style = document.createElement('style');
     style.textContent = `
+        /* The viewer uses a different server theme from the admin. Only
+           color the top-level ArchiveBox controls, never the replay frame. */
+        html.archivebox-native-app #header.archivebox-app-header,
+        body > header:has(> .header-top .header-nav) {
+            background: #a51c50 !important;
+            border-top: 0;
+        }
         body > #progress { max-width:100%; }
         /* A fixed progress overlay covers the agent's composer and controls.
            The sidebar continues to show live status while the agent is open. */

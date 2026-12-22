@@ -234,10 +234,9 @@ public partial class MainWindow : Window
         Item("Importers","\uE8B5","admin/importers/");
         Item("Scheduled Crawls","\uE787","admin/crawls/crawlschedule/");
         Item("Crawl Jobs","\uE8AB","admin/crawls/crawl/");
-        Item("Logs","\uE8A5","admin/environment/logs/");
+        Item("Logs","\uE8A5","admin/core/archiveresult/");
         Section("Admin");
         Item("Admin","\uE80F","admin/");
-        Item("Archive Results","\uE8A5","admin/core/archiveresult/");
         Item("Users","\uE716","admin/auth/user/");
         Item("Personas","\uE77B","admin/personas/persona/");
         Item("API Keys","\uE8D7","admin/api/apitoken/");

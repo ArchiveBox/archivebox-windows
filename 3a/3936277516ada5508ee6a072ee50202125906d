@@ -1,0 +1,19 @@
+.github/workflows/release.yml
+  s_cbdca2b452bda0::t_6a649f31374963 68-73,165-166,193,200,213,226,228,233-234,237,246,248,251,263,268
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3a3936277516ada5508ee6a072ee50202125906d",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

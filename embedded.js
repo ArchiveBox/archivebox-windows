@@ -64,7 +64,8 @@ function prepareArchiveBox() {
             background: #a51c50 !important;
             border-top: 0;
         }
-        body > #progress { max-width:100%; }
+        body:has(> header .header-nav) > #main-frame-wrapper { border-top: 0; }
+        body > #progress { max-width:100%; background: #ffffffad; }
         /* A fixed progress overlay covers the agent's composer and controls.
            The sidebar continues to show live status while the agent is open. */
         body.opencode-agent #progress-monitor { display:none !important; }

@@ -241,8 +241,9 @@ public partial class MainWindow : Window
         // The web breadcrumb bar continues across the rail. Preferences and
         // full-screen Activity have no breadcrumbs to join.
         bool header = path != null && path != Activity;
-        AddBar.SetResourceReference(Panel.BackgroundProperty, header ? "HeaderBrush" : "LayerFillColorDefaultBrush");
-        AddURLs.Margin = header ? new Thickness(12,2,12,6) : new Thickness(12,12,12,0);
+        if (header) AddBar.SetResourceReference(Panel.BackgroundProperty, "HeaderBrush");
+        else AddBar.Background = Brushes.Transparent;
+        AddURLs.Margin = header ? new Thickness(10,4,10,4) : new Thickness(10,12,10,0);
         AddURLs.SetResourceReference(BackgroundProperty, header ? "AddFill" : "HeaderBrush");
         AutomationProperties.SetItemStatus(AddURLs, path == "add/" ? "Selected" : "");
         foreach (var b in Navigation.Children.OfType<Button>().Append(SettingsButton))
@@ -418,7 +419,7 @@ public partial class MainWindow : Window
                 // sidebar click. Keep the selected destination in sync.
                 var path = uri.AbsolutePath.TrimStart('/');
                 if (path == "admin/" && uri.Fragment == "#activity") path = Activity;
-                if (path == "admin/core/snapshot/") path = Snapshots;
+                if (path == "admin/core/snapshot/" || path.StartsWith("web/")) path = Snapshots;
                 SelectPage(path);
                 return;
             }

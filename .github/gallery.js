@@ -5,6 +5,9 @@ if (window === top && location.hostname === '127.0.0.1') {
     document.addEventListener('DOMContentLoaded', async () => {
         const ready = async name => {
             await document.fonts.ready;
+            // The admin removes its loading bar just after DOMContentLoaded.
+            // Cached thumbnails can finish before that transition.
+            await wait(() => !document.querySelector('body > #progress'));
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             document.title = 'ArchiveBox gallery ' + name;
         };

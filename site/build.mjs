@@ -38,7 +38,13 @@ for (const [name, [title, description]] of Object.entries(screens)) {
 
 await rm('_site', { recursive:true, force:true });
 await mkdir('_site/screenshots', { recursive:true });
-for (const capture of captures) await cp(input + '/' + capture.file, '_site/screenshots/' + capture.file);
+// Pages can serve an older PNG for a new query string. Put the digest
+// in the path, keeping stable URLs for READMEs and external embeds.
+const screenshot = ({file, sha256}) => `/screenshots/${sha256}/${file}`;
+for (const capture of captures) {
+    await cp(input + '/' + capture.file, '_site/screenshots/' + capture.file);
+    await cp(input + '/' + capture.file, '_site' + screenshot(capture));
+}
 for (const name of ['chrome.css','chrome.js','marquee.css','marquee.js']) await cp('site/base/' + name, '_site/site-base/' + name);
 for (const name of ['ArchiveBox.png', 'ArchiveBox.ico']) await cp(name, '_site/' + name);
 await cp('site/style.css', '_site/style.css');
@@ -51,8 +57,6 @@ const header = (await base('header')).replace('__SITE_NAME__', 'Windows').replac
 const footer = `${await base('footer-start')}
     <div class="abx-footer-local">ArchiveBox for Windows · <a href="${repo}">Source on GitHub</a> · <a href="${repo}/issues">Report an issue</a></div>
     ${await base('footer-end')}`;
-// A new dev image produces fresh captures even when the website commit is unchanged.
-const screenshot = ({file, sha256}) => `/screenshots/${file}?v=${sha256}`;
 const image = (capture, eager=false) =>
     `<img src="${screenshot(capture)}" width="${capture.width}" height="${capture.height}" alt="ArchiveBox for Windows — ${capture.title}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
 const hero = captures[0];

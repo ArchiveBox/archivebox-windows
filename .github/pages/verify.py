@@ -65,7 +65,7 @@ def verify_screenshot_references(output, canonical):
             # Server promotions can change all screenshots at the same Git revision.
             if target.suffix == ".png":
                 expected = hashlib.sha256(target.read_bytes()).hexdigest()
-                assert url.query == f"v={expected}", f"{path}: stale screenshot URL {reference}"
+                assert target.parent.name == expected, f"{path}: stale screenshot URL {reference}"
             if url.fragment and target in pages:
                 assert unquote(url.fragment) in pages[target].ids, f"{path}: missing screenshot anchor {reference}"
 

@@ -176,8 +176,37 @@ jobs:
         with:
           path: data/archive/users/*/snapshots
           key: gallery-${{ needs.dev.outputs.amd64 }}-${{ matrix.url }}
-      - name: Archive Hacker News article
+      # A cache eviction need not hit the publisher again if the verified
+      # release still holds the sealed article from this exact image.
+      - name: Restore the matching release capture
         if: steps.article.outputs.cache-hit != 'true'
+        id: release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: archivebox/archivebox:dev@${{ needs.dev.outputs.amd64 }}
+          INDEX: ${{ strategy.job-index }}
+          ARTICLE: ${{ matrix.url }}
+        run: |
+          set -euo pipefail
+          number=$(gh release download windows-dev -p images.json -O - |
+            jq -r --arg image "$IMAGE" '.["archivebox.tar.zst"] | select(.image==$image) | .run')
+          [[ "$number" =~ ^[0-9]+$ ]] || exit 0
+          run=$(gh run list -w windows.yml -b main -s success --json number,databaseId --jq ".[] | select(.number==$number) | .databaseId")
+          [[ -n "$run" ]] || exit 0
+          gh api "repos/$GH_REPO/actions/runs/$run/artifacts" |
+            jq -e --arg name "article-$INDEX" 'any(.artifacts[]; .name==$name and (.expired|not))' || exit 0
+          gh run download "$run" -n "article-$INDEX" -D "$RUNNER_TEMP"
+          mkdir -p data/archive
+          tar -xf "$RUNNER_TEMP/$INDEX.tar" -C data/archive
+          if jq -es --arg url "$ARTICLE" 'any(.[]; .type=="Snapshot" and .url==$url)' data/archive/users/*/snapshots/*/*/*/index.jsonl; then
+            echo restored=true >> "$GITHUB_OUTPUT"
+          else
+            # Matrix order or URL changed. Do not mix two articles.
+            mv data "$RUNNER_TEMP/previous-article"
+          fi
+      - name: Archive Hacker News article
+        if: steps.article.outputs.cache-hit != 'true' && steps.release.outputs.restored != 'true'
         env:
           IMAGE: ghcr.io/archivebox/archivebox@${{ needs.dev.outputs.amd64 }}
           ARTICLE: ${{ matrix.url }}

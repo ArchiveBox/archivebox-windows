@@ -62,8 +62,8 @@
             </StackPanel>
             <Grid Margin="188,6" MaxWidth="560" MinHeight="36">
                 <Border Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" CornerRadius="6"/>
-                <TextBox x:Name="Search" AutomationProperties.Name="Search Archive" AutomationProperties.AcceleratorKey="Ctrl+K"
-                         ToolTip="Search Archive (Ctrl+K)" KeyDown="SearchKey" VerticalContentAlignment="Center" Padding="36,4,12,4"
+                <TextBox x:Name="Search" AutomationProperties.Name="Search Archive" AutomationProperties.AcceleratorKey="Ctrl+S"
+                         ToolTip="Search Archive (Ctrl+S)" KeyDown="SearchKey" VerticalContentAlignment="Center" Padding="36,4,12,4"
                          Background="Transparent" Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
                          CaretBrush="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
                 <DockPanel IsHitTestVisible="False" Margin="13,0" VerticalAlignment="Center"
@@ -82,7 +82,7 @@
                         </DockPanel.Style>
                         <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
                                 BorderThickness="1" CornerRadius="4" Padding="6,1">
-                            <TextBlock FontSize="11" Text="Ctrl + K"/>
+                            <TextBlock FontSize="11" Text="Ctrl + S"/>
                         </Border>
                         <TextBlock Text="Search Archive" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>

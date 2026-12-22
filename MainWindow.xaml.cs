@@ -741,11 +741,42 @@ public partial class MainWindow : Window
     {
         if (e.Data.GetData(DataFormats.UnicodeText) is string text) AddLinks(text);
     }
+    private async void FindInPage(Key key)
+    {
+        if (web?.CoreWebView2 is not { } core || !BrowserHost.IsVisible) return;
+        try
+        {
+            // Give the native Edge bar focus even when the shortcut came
+            // from Search Archive or a sidebar button.
+            web.Focus();
+            var find = core.Find;
+            if (key == Key.F3 && find.MatchCount > 0)
+            {
+                if (Keyboard.Modifiers == ModifierKeys.Shift) find.FindPrevious();
+                else find.FindNext();
+                return;
+            }
+            var options = core.Environment.CreateFindOptions();
+            options.FindTerm = "";
+            await find.StartAsync(options);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or NotImplementedException)
+        {
+            Status.Text = ex.Message;
+        }
+    }
+
     private void Shortcut(object sender, KeyEventArgs e)
     {
         switch (Keyboard.Modifiers, e.Key == Key.System ? e.SystemKey : e.Key)
         {
-            case (ModifierKeys.Control, Key.K): ActivateTask("search"); break;
+            // Inside WebView2, leave Ctrl+F, F3 and Escape to the browser.
+            case (ModifierKeys.Control, Key.F):
+            case (ModifierKeys.None or ModifierKeys.Shift, Key.F3):
+                if (!BrowserHost.IsVisible || web?.IsKeyboardFocusWithin != false) return;
+                FindInPage(e.Key);
+                break;
+            case (ModifierKeys.Control, Key.S or Key.K): ActivateTask("search"); break;
             case (ModifierKeys.Control, Key.N): Navigate("add/"); break;
             case (ModifierKeys.Control, Key.M): Toggle(sender,e); break;
             case (ModifierKeys.Control, Key.OemComma): ShowPreferences(); break;

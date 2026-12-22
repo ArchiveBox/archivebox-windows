@@ -37,6 +37,9 @@ if (window === top && location.hostname === '127.0.0.1') {
             await wait(() => /Pixel art for an incompetent artist/i.test(document.body.innerText));
             sessionStorage.setItem('gallery','ForumDL');
             await ready('Search');
+        } else if (path === '/add/') {
+            await wait(() => document.querySelector('textarea[name="url"]')?.offsetWidth);
+            await ready('NewURLs');
         } else if (path === '/admin/activity/') {
             // Wait for the actual two-URL crawl to reach the live monitor.
             await wait(() => {

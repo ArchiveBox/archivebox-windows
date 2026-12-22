@@ -341,9 +341,26 @@ try {
     Start-Sleep -Milliseconds 300
     if ((Find-Control 'SidebarSplitter').Current.BoundingRectangle.Left -ne $adjusted) { throw 'Sidebar width changed when reopened' }
     [void][DesktopDrag]::SetCursorPos(0,0)
-    (Find-Control 'Search').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('pixel')
-    (Find-Control 'Search').SetFocus()
-    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    # Move from the native toolbar into Edge Find, then back from WebView2.
+    # Sending actual keys catches a browser Save dialog stealing Ctrl+S.
+    $search = Find-Control 'Search'
+    $search.SetFocus()
+    [Windows.Forms.SendKeys]::SendWait('^f')
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    while ($search.Current.HasKeyboardFocus) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Find did not leave Search Archive' }
+        Start-Sleep -Milliseconds 100
+    }
+    [Windows.Forms.SendKeys]::SendWait('pixel')
+    Start-Sleep -Milliseconds 500
+    Save-Screen 'Find'
+    [Windows.Forms.SendKeys]::SendWait('{ESC}^s')
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    while (!$search.Current.HasKeyboardFocus) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Ctrl+S did not focus Search Archive' }
+        Start-Sleep -Milliseconds 100
+    }
+    [Windows.Forms.SendKeys]::SendWait('pixel{ENTER}')
     Show-Page 'Search'
     foreach ($screen in 'ForumDL','WACZ') {
         Invoke-Control 'Snapshots'
@@ -360,7 +377,8 @@ try {
     Invoke-Control 'AIAgent'
     Show-Page 'Agent'
     # Leave the agent's live session before launching the local browser.
-    Invoke-Control 'AddURLs'
+    [Windows.Forms.SendKeys]::SendWait('^n')
+    Show-Page 'NewURLs'
 
     # Verify a new crawl writes directly through to Explorer, with the same
     # unfiltered plugin selection as the app's Add URLs page.

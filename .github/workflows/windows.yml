@@ -37,7 +37,7 @@ jobs:
           EXPECTED: ${{ inputs.archivebox_dev_digest }}
         run: |
           set -euo pipefail
-          manifest=$(docker buildx imagetools inspect ghcr.io/archivebox/archivebox:dev --raw)
+          manifest=$(docker buildx imagetools inspect ghcr.io/archivebox/archivebox:sha-d4e60c70d2e6 --raw)
           for arch in arm64 amd64; do
             digest=$(jq -er --arg arch "$arch" '.manifests[] | select(.platform.os=="linux" and .platform.architecture==$arch) | .digest' <<<"$manifest")
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]

@@ -11,11 +11,11 @@ const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }
 const run = process.env.GITHUB_RUN_ID;
 const input = process.env.SCREENSHOTS_DIR || 'screenshots';
 const screens = {
-    Snapshots: ['Snapshots', 'Search saved pages and open a snapshot to see its captured files.'],
+    Snapshots: ['Library', 'Search saved pages and open a snapshot to see its captured files.'],
     WACZ: ['ArchiveWeb.page', 'Replay the saved pixel art article from its WACZ file.'],
     ForumDL: ['ForumDL', 'Read the archived Hacker News discussion about FreeBSD 15.2.'],
     Outputs: ['Saved outputs', 'Explore saved pages, article text, images, media and metadata.'],
-    Import: ['Import URLs', 'Drop a text file from Explorer onto Snapshots to review the links.'],
+    Import: ['Import URLs', 'Drop a text file from Explorer into the Library to review the links.'],
     Add: ['Add URLs', 'Review links, choose what to capture and add tags before starting a crawl.'],
     Search: ['Search Archive', 'Find pages by title, URL or saved text.'],
     Activity: ['Activity', 'Follow the progress of your crawls as ArchiveBox saves each page.'],

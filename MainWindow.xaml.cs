@@ -118,7 +118,7 @@ public partial class MainWindow : Window
         Resources["HeaderPressed"] = contrast ? SystemColors.ControlBrush : new SolidColorBrush(Color.FromRgb(130,21,62));
         Resources["SelectedFill"] = contrast ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(32,196,71,117));
         Resources["SelectedLine"] = contrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromRgb(204,66,118));
-        Resources["AgentOutline"] = contrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromArgb(110,196,71,117));
+        Resources["NavigationOutline"] = contrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromArgb(110,196,71,117));
         if (!OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)) return;
         const int DWMWA_CAPTION_COLOR = 35, DWMWA_TEXT_COLOR = 36;
         const uint DWMWA_COLOR_DEFAULT = 0xffffffff;
@@ -202,21 +202,23 @@ public partial class MainWindow : Window
             row.Children.Add(new TextBlock {Text = name});
             var button = new Button {HorizontalAlignment = HorizontalAlignment.Stretch, Content = row, Tag = path, MinHeight = 36, HorizontalContentAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0,1,0,1), Padding = new Thickness(11,4,4,4), BorderThickness = new Thickness(3,0,0,0), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent};
-            if (path == Agent)
+            if (path is Agent or Snapshots)
             {
-                // Keep the bolt and label aligned with rows that reserve 3px on the left.
+                // Keep icons and labels aligned with rows that reserve 3px on the left.
                 button.BorderThickness = new Thickness(1);
                 button.Padding = new Thickness(13,3,3,3);
             }
             AutomationProperties.SetName(button, name);
-            AutomationProperties.SetAutomationId(button, name.Replace(" ", ""));
+            // Preserve the existing UI Automation ID across the label change.
+            AutomationProperties.SetAutomationId(button, path == Snapshots ? "Snapshots" : name.Replace(" ", ""));
+            if (path == Snapshots) button.ToolTip = "Browse snapshots";
             button.Click += (_,_) => { if (path.StartsWith("https://")) Launch(new Uri(path)); else Navigate(path); };
             Navigation.Children.Add(button);
         }
         Item("AI Agent","\uE945",Agent);
         Item("Activity","\uE9D9",Activity);
         Section("Collection");
-        Item("Snapshots","\uECA5",Snapshots);
+        Item("Library","\uECA5",Snapshots);
         Item("Crawl Jobs","\uE8AB","admin/crawls/crawl/");
         Item("Scheduled Crawls","\uE787","admin/crawls/crawlschedule/");
         Item("Archive Results","\uE8A5","admin/core/archiveresult/");
@@ -256,28 +258,20 @@ public partial class MainWindow : Window
         AutomationProperties.SetItemStatus(AddURLs, path == "add/" ? "Selected" : "");
         foreach (var b in Navigation.Children.OfType<Button>().Append(SettingsButton))
         {
-            if ((string?)b.Tag == path)
+            bool selected = (string?)b.Tag == path;
+            bool outlined = b.Tag is Agent or Snapshots;
+            if (selected || outlined)
             {
-                b.SetResourceReference(BackgroundProperty, "SelectedFill");
-                b.SetResourceReference(BorderBrushProperty, "SelectedLine");
-                b.FontWeight = FontWeights.SemiBold;
-                AutomationProperties.SetItemStatus(b,"Selected");
+                b.SetResourceReference(BackgroundProperty, selected ? "SelectedFill" : "CardBackgroundFillColorDefaultBrush");
+                b.SetResourceReference(BorderBrushProperty, selected ? "SelectedLine" : "NavigationOutline");
             }
             else
             {
-                if ((string?)b.Tag == Agent)
-                {
-                    b.SetResourceReference(BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
-                    b.SetResourceReference(BorderBrushProperty, "AgentOutline");
-                }
-                else
-                {
-                    b.Background = Brushes.Transparent;
-                    b.BorderBrush = Brushes.Transparent;
-                }
-                b.FontWeight = FontWeights.Normal;
-                AutomationProperties.SetItemStatus(b,"");
+                b.Background = Brushes.Transparent;
+                b.BorderBrush = Brushes.Transparent;
             }
+            b.FontWeight = selected || outlined ? FontWeights.SemiBold : FontWeights.Normal;
+            AutomationProperties.SetItemStatus(b, selected ? "Selected" : "");
         }
     }
 

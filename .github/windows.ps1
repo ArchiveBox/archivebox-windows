@@ -357,8 +357,10 @@ try {
     # Exercise Ctrl+S from the actual page editor. Edge reports focus on
     # a transient pane as its Find popup closes.
     [Windows.Forms.SendKeys]::SendWait('{ESC}')
-    $editor = $window.FindFirst($tree, [Windows.Automation.PropertyCondition]::new(
-        [Windows.Automation.AutomationElement]::NameProperty, 'Search snapshots'))
+    # The search landmark and its editor share the same accessible name.
+    $editor = $window.FindFirst($tree, [Windows.Automation.AndCondition]::new(
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Search snapshots'),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::IsKeyboardFocusableProperty, $true)))
     $editor.SetFocus()
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     while (!$editor.Current.HasKeyboardFocus) {

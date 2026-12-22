@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private Account? account;
     private WebView2? web;
     private bool busy, quitting, polling, exporting;
+    private ulong? navigation;
     private string pending = Snapshots;
     private readonly string script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"embedded.js"));
     private string ArchiveFolder => Path.Combine(settings.DirectoryPath,"data","archive");
@@ -358,6 +359,7 @@ public partial class MainWindow : Window
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) { e.Cancel = true; return; }
             if (Internal(uri))
             {
+                navigation = e.NavigationId;
                 // File drops and links navigate inside WebView2 without a
                 // sidebar click. Keep the selected destination in sync.
                 var path = uri.AbsolutePath.TrimStart('/');
@@ -380,6 +382,7 @@ public partial class MainWindow : Window
         await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
         web.AllowExternalDrop = true;
         core.NavigationCompleted += (_,e) => {
+            if (web?.CoreWebView2 == core && navigation == e.NavigationId) navigation = null;
             if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && web?.CoreWebView2 == core)
             {
                 ShowPreferences();
@@ -392,7 +395,9 @@ public partial class MainWindow : Window
     {
         // A hidden sidebar has no readers. Let the guest use that CPU
         // for the active capture while the window is in the system tray.
-        if (!IsVisible || WindowState == WindowState.Minimized || polling || account is not { } current) return;
+        // Let the guest deliver the form and its scripts before requesting
+        // another progress sample, especially during a file drop into Add.
+        if (!IsVisible || WindowState == WindowState.Minimized || navigation != null || polling || account is not { } current) return;
         polling = true;
         try
         {
@@ -473,6 +478,7 @@ public partial class MainWindow : Window
         account = null;
         var previous = web;
         web = null;
+        navigation = null;
         BrowserHost.Child = null;
         previous?.Dispose();
         Summary.Text = "Activity unavailable";

@@ -6,6 +6,19 @@ using System.Runtime.InteropServices;
 public static class DesktopDrag {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    // WebView2 passes accelerators from the browser process to WPF. Hold
+    // Control through the key press, as a user does on a physical keyboard.
+    public static void Ctrl(char key) {
+        keybd_event(0x11, 0, 0, UIntPtr.Zero);
+        try {
+            keybd_event((byte)key, 0, 0, UIntPtr.Zero);
+            System.Threading.Thread.Sleep(100);
+        } finally {
+            keybd_event((byte)key, 0, 2, UIntPtr.Zero);
+            keybd_event(0x11, 0, 2, UIntPtr.Zero);
+        }
+    }
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hwnd, int x, int y, int width, int height, bool repaint);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int command);

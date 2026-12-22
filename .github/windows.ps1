@@ -345,7 +345,7 @@ try {
     # Sending actual keys catches a browser Save dialog stealing Ctrl+S.
     $search = Find-Control 'Search'
     $search.SetFocus()
-    [Windows.Forms.SendKeys]::SendWait('^f')
+    [DesktopDrag]::Ctrl('F')
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     while ($search.Current.HasKeyboardFocus) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Find did not leave Search Archive' }
@@ -354,18 +354,18 @@ try {
     [Windows.Forms.SendKeys]::SendWait('pixel')
     Start-Sleep -Milliseconds 500
     Save-Screen 'Find'
-    # Edge Find owns a separate popup. Wait for the actual page to regain
-    # focus so Ctrl+S goes to the WebView, not the closing popup.
+    # Exercise Ctrl+S from the actual page editor. Edge reports focus on
+    # a transient pane as its Find popup closes.
     [Windows.Forms.SendKeys]::SendWait('{ESC}')
+    $editor = $window.FindFirst($tree, [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::NameProperty, 'Search snapshots'))
+    $editor.SetFocus()
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
-    do {
-        $focused = [Windows.Automation.AutomationElement]::FocusedElement
-        if ($focused -and $focused.Current.ControlType -ne [Windows.Automation.ControlType]::Edit) { break }
-        if ([DateTime]::UtcNow -gt $deadline) { throw 'Escape did not close Find' }
+    while (!$editor.Current.HasKeyboardFocus) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Could not focus Search snapshots' }
         Start-Sleep -Milliseconds 100
-    } while ($true)
-    Write-Host 'Sending Ctrl+S from' $focused.Current.ControlType.ProgrammaticName $focused.Current.Name
-    [Windows.Forms.SendKeys]::SendWait('^s')
+    }
+    [DesktopDrag]::Ctrl('S')
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     while (!$search.Current.HasKeyboardFocus) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Ctrl+S did not focus Search Archive' }
@@ -388,7 +388,7 @@ try {
     Invoke-Control 'AIAgent'
     Show-Page 'Agent'
     # Leave the agent's live session before launching the local browser.
-    [Windows.Forms.SendKeys]::SendWait('^n')
+    [DesktopDrag]::Ctrl('N')
     Show-Page 'NewURLs'
 
     # Verify a new crawl writes directly through to Explorer, with the same

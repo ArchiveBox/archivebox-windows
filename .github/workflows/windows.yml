@@ -168,7 +168,16 @@ jobs:
           - https://news.ycombinator.com/item?id=50900902
           - https://www.jonashietala.se/blog/2026/12/14/pixel_art_for_an_incompetent_artist/
     steps:
+      # These four public snapshots seed the gallery. Reuse them for UI
+      # changes to avoid rate-limiting HN. Each new dev image captures
+      # them afresh, and both Windows guests still archive new URLs below.
+      - uses: actions/cache@v5
+        id: article
+        with:
+          path: data/archive/users/*/snapshots
+          key: gallery-${{ needs.dev.outputs.amd64 }}-${{ matrix.url }}
       - name: Archive Hacker News article
+        if: steps.article.outputs.cache-hit != 'true'
         env:
           IMAGE: ghcr.io/archivebox/archivebox@${{ needs.dev.outputs.amd64 }}
           ARTICLE: ${{ matrix.url }}
@@ -181,9 +190,13 @@ jobs:
             "$IMAGE" \
             add --depth=0 --tag=hn "$ARTICLE"
           sudo chown -R "$USER" data/archive
+      - name: Verify and export the sealed gallery snapshot
+        env:
+          ARTICLE: ${{ matrix.url }}
+        run: |
           cd data/archive
           for snapshot in users/*/snapshots/*/*/*; do
-            jq -es 'any(.[]; .type=="Snapshot" and .status=="sealed")' "$snapshot/index.jsonl"
+            jq -es --arg url "$ARTICLE" 'any(.[]; .type=="Snapshot" and .status=="sealed" and .url==$url)' "$snapshot/index.jsonl"
             test -s "$snapshot/screenshot/screenshot.png"
             test -s "$snapshot/readability/content.html"
           done

@@ -1,5 +1,6 @@
 // Check the copy a Windows application can open, independent of the VM.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { globSync, lstatSync, readFileSync } from 'node:fs';
@@ -62,6 +63,26 @@ try {
     // Sealing retains historical hook lines, even if invalid. Check the
     // entire Windows copy so overlapping append writes cannot go unnoticed.
     const cwd = dirname(process.argv[2]);
+    if (process.env.ARCHIVEBOX_EXPECT_VM === 'WSL') {
+        // Walk both trees in Linux to compare even empty directories and
+        // Linux symlinks. Hash bytes locally on each side: reading every
+        // Windows file back through DrvFS dominated the shutdown check.
+        const distro = execFileSync('wsl.exe',['--list','--quiet'],{encoding:'utf16le'}).match(/ArchiveBox-[0-9a-f]{24}/g);
+        assert.equal(distro?.length,1);
+        const guest = (script) => execFileSync('wsl.exe',['-d',distro[0],'-u','root','--cd','/home/user/data/archive',
+            '--exec','unshare','--mount','bash','-ec',script,'verify',cwd.replaceAll('\\','/')],{encoding:'utf8',maxBuffer:32<<20});
+        const walk = String.raw`find . -printf '%y%p\0%l\0'`;
+        const entries = output => [...output.matchAll(/([^\0]+)\0([^\0]*)\0/g)].map(([,path,target]) => [path,target]).sort();
+        const files = entries(guest(walk));
+        assert.deepEqual(entries(guest('mkdir -p /run/drive && mount -t drvfs "${1:0:2}" /run/drive -o ro && cd "/run/drive${1:2}/archive" && ' + walk)),files);
+        const sums = guest('find . -type f -exec sha256sum -z {} +').split('\0').filter(Boolean);
+        assert.equal(sums.length,files.filter(([name]) => name.startsWith('f')).length);
+        for (const line of sums) {
+            const file = join(cwd,'archive',line.slice(66));
+            assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'),line.slice(0,64),file);
+        }
+        console.log('Verified the entire Windows archive against ext4.');
+    }
     const indexes = globSync('archive/users/archivist/snapshots/*/*/*/index.jsonl', {cwd});
     assert.equal(indexes.length, requested.length);
     if (process.env.ARCHIVEBOX_EXPECT_VM === 'Unkernel') {

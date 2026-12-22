@@ -167,57 +167,56 @@ jobs:
           - https://www.standingpad.org/posts/2026/12/reflections-on-xkcd-s-internet-friends/
           - https://news.ycombinator.com/item?id=50900902
           - https://www.jonashietala.se/blog/2026/12/14/pixel_art_for_an_incompetent_artist/
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      # These four public snapshots seed the gallery. Reuse them for UI
-      # changes to avoid rate-limiting HN. Each new dev image captures
-      # them afresh, and both Windows guests still archive new URLs below.
-      - uses: actions/cache@v5
+      # Only main has a Tailscale identity. PRs can use the last verified
+      # snapshot for this URL, but must never contact the publisher.
+      - uses: actions/cache/restore@v5
         id: article
         with:
           path: data/archive/users/*/snapshots
-          key: gallery-${{ needs.dev.outputs.amd64 }}-${{ matrix.url }}
-      # A cache eviction need not hit the publisher again if the verified
-      # release still holds the sealed article from this exact image.
-      - name: Restore the matching release capture
-        if: steps.article.outputs.cache-hit != 'true'
-        id: release
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          IMAGE: archivebox/archivebox:dev@${{ needs.dev.outputs.amd64 }}
-          INDEX: ${{ strategy.job-index }}
-          ARTICLE: ${{ matrix.url }}
-        run: |
-          set -euo pipefail
-          number=$(gh release download windows-dev -p images.json -O - |
-            jq -r --arg image "$IMAGE" '.["archivebox.tar.zst"] | select(.image==$image) | .run')
-          [[ "$number" =~ ^[0-9]+$ ]] || exit 0
-          run=$(gh run list -w windows.yml -b main -s success --json number,databaseId --jq ".[] | select(.number==$number) | .databaseId")
-          [[ -n "$run" ]] || exit 0
-          gh api "repos/$GH_REPO/actions/runs/$run/artifacts" |
-            jq -e --arg name "article-$INDEX" 'any(.artifacts[]; .name==$name and (.expired|not))' || exit 0
-          gh run download "$run" -n "article-$INDEX" -D "$RUNNER_TEMP"
-          mkdir -p data/archive
-          tar -xf "$RUNNER_TEMP/$INDEX.tar" -C data/archive
-          if jq -es --arg url "$ARTICLE" 'any(.[]; .type=="Snapshot" and .url==$url)' data/archive/users/*/snapshots/*/*/*/index.jsonl; then
-            echo restored=true >> "$GITHUB_OUTPUT"
-          else
-            # Matrix order or URL changed. Do not mix two articles.
-            mv data "$RUNNER_TEMP/previous-article"
-          fi
-      - name: Archive Hacker News article
-        if: steps.article.outputs.cache-hit != 'true' && steps.release.outputs.restored != 'true'
+          key: gallery-replay-${{ matrix.url }}-${{ needs.dev.outputs.amd64 }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('gallery-replay-{0}-', matrix.url) || '' }}
+          fail-on-cache-miss: ${{ github.ref != 'refs/heads/main' }}
+      - uses: actions/checkout@v7
+        if: steps.article.outputs.cache-matched-key == ''
+        with:
+          persist-credentials: false
+      - name: Set up archivebox-proxy
+        if: steps.article.outputs.cache-matched-key == '' && github.repository == 'ArchiveBox/archivebox-windows' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        with:
+          proxy: ${{ vars.ARCHIVEBOX_PROXY_TAILNET_URL }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+          replay-tests: true
+      - name: Archive the article through replay-only archivebox-proxy
+        if: steps.article.outputs.cache-matched-key == ''
         env:
           IMAGE: ghcr.io/archivebox/archivebox@${{ needs.dev.outputs.amd64 }}
           ARTICLE: ${{ matrix.url }}
         run: |
-          mkdir data
+          set -euo pipefail
+          [[ "$CI_REPLAY_PROXY" =~ ^http://([0-9.]+):3129$ ]]
+          peer=${BASH_REMATCH[1]}
+          docker build --build-arg IMAGE="$IMAGE" -t gallery - < .github/gallery.Dockerfile
+          mkdir data relay
           sudo chown 911:911 data
-          docker run --rm --shm-size=2g -v "$PWD/data:/data" \
+          # Only a Unix socket crosses into the capture container. Its
+          # destination is fixed to the offline listener, even on misses.
+          docker run -d --rm --name relay -v "$PWD/relay:/relay" --entrypoint socat gallery \
+            UNIX-LISTEN:/relay/proxy,fork,mode=666 "TCP:$peer:3129"
+          trap 'docker rm -f relay' EXIT
+          docker run --rm --network none --shm-size=2g -v "$PWD/data:/data" \
+            -v "$PWD/relay:/relay:ro" -v "$ARCHIVEBOX_PROXY_CA_CERT:/proxy.crt:ro" \
+            -v "$PWD/.github/gallery.sh:/gallery.sh:ro" \
             -e PUID=911 -e PGID=911 -e UV_CACHE_DIR=/tmp/uv \
             -e MEGA_ENABLED=true -e OPENTIMESTAMPS_ENABLED=true -e TLSNOTARY_ENABLED=true \
-            "$IMAGE" \
-            add --depth=0 --tag=hn "$ARTICLE"
+            gallery bash /gallery.sh "$ARTICLE"
           sudo chown -R "$USER" data/archive
       - name: Verify and export the sealed gallery snapshot
         env:
@@ -226,10 +225,22 @@ jobs:
           cd data/archive
           for snapshot in users/*/snapshots/*/*/*; do
             jq -es --arg url "$ARTICLE" 'any(.[]; .type=="Snapshot" and .status=="sealed" and .url==$url)' "$snapshot/index.jsonl"
+            jq -e --arg url "$ARTICLE" '
+              .url==$url and .status==200 and .response_headers["x-archivebox-proxy-cache"]=="HIT"
+            ' "$snapshot/headers/headers.json"
             test -s "$snapshot/screenshot/screenshot.png"
             test -s "$snapshot/readability/content.html"
+            test -s "$snapshot/archivewebpage/archivewebpage.wacz"
+            if [[ "$ARTICLE" == https://news.ycombinator.com/* ]]; then
+              jq -es 'length > 2' "$snapshot/forumdl/forum.jsonl"
+            fi
           done
           tar -cf "$RUNNER_TEMP/${{ strategy.job-index }}.tar" users/*/snapshots
+      - uses: actions/cache/save@v5
+        if: steps.article.outputs.cache-matched-key == ''
+        with:
+          path: data/archive/users/*/snapshots
+          key: ${{ steps.article.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         with:
           name: article-${{ strategy.job-index }}

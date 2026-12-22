@@ -459,7 +459,16 @@ public partial class MainWindow : Window
         await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
         web.AllowExternalDrop = true;
         core.NavigationCompleted += (_,e) => {
-            if (web?.CoreWebView2 == core && navigation == e.NavigationId) navigation = null;
+            if (web?.CoreWebView2 == core && navigation == e.NavigationId)
+            {
+                navigation = null;
+                // The Library takes over editing and may add search parameters
+                // while streaming. Preserve a newer draft typed during the load.
+                if (e.IsSuccess && e.HttpStatusCode is >= 200 and < 300 && Search.Text.Length > 0 &&
+                    new Uri(core.Source) is { AbsolutePath: "/admin/core/snapshot/" } page &&
+                    System.Web.HttpUtility.ParseQueryString(page.Query)["q"] == Search.Text.Trim())
+                    Search.Clear();
+            }
             if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && web?.CoreWebView2 == core)
             {
                 ShowPreferences();

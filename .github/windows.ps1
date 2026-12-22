@@ -416,7 +416,7 @@ try {
     }
     Write-Host "Using bundled extension $($extension.unpacked_path)"
     $activity = [Diagnostics.Stopwatch]::StartNew()
-    Invoke-Control 'Activity'
+    Invoke-Control 'ProgressPanel'
     Show-Page 'Activity'
     Write-Host "Activity open and rendered: $($activity.ElapsedMilliseconds) ms"
     # Let Actions preserve the desktop captures as soon as they are ready.

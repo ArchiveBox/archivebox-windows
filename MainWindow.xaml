@@ -115,7 +115,7 @@
                     </StackPanel>
                 </Button>
                 <Separator Margin="4,6"/>
-                <Button x:Name="ProgressPanel" Click="OpenActivity" ToolTip="Open live progress" AutomationProperties.Name="Open live progress"
+                <Button x:Name="ProgressPanel" Click="OpenActivity" ToolTip="Open Activity" ToolTipService.ShowsToolTipOnKeyboardFocus="False" AutomationProperties.Name="Activity"
                         HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" BorderThickness="1" Padding="12,10" FontSize="12"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
@@ -137,9 +137,9 @@
                     </StackPanel>
                 </Button>
             </StackPanel>
-            <ScrollViewer Margin="8,8,8,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <ScrollViewer Margin="8,0,8,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                 <!-- Fluent scrollbars overlay the content. Leave the button outlines clear. -->
-                <StackPanel x:Name="Navigation" Margin="2,2,12,2" AutomationProperties.Name="Navigation"/>
+                <StackPanel x:Name="Navigation" Margin="2,0,12,2" AutomationProperties.Name="Navigation"/>
             </ScrollViewer>
         </DockPanel>
         <GridSplitter x:Name="SidebarSplitter" Grid.Row="1" Width="8" HorizontalAlignment="Right" VerticalAlignment="Stretch"

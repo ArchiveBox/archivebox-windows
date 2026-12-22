@@ -206,6 +206,9 @@ public partial class MainWindow : Window
                 Margin = new Thickness(0,1,0,1), Padding = new Thickness(11,4,4,4), BorderThickness = new Thickness(3,0,0,0), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent};
             if (path is Agent or Snapshots)
             {
+                // Align the lower edges with the 43px progress bar and 44px Library toolbar.
+                button.MinHeight = 40;
+                button.Margin = new Thickness(0, path == Agent ? 3 : 4, 0, 0);
                 // Keep icons and labels aligned with rows that reserve 3px on the left.
                 button.BorderThickness = new Thickness(1);
                 button.Padding = new Thickness(13,3,3,3);
@@ -223,9 +226,8 @@ public partial class MainWindow : Window
             Navigation.Children.Add(button);
         }
         Item("AI Agent","\uE945",Agent);
-        Item("Activity","\uE9D9",Activity);
-        Section("Collection");
         Item("Library","\uECA5",Snapshots);
+        Section("Collection");
         Item("Crawl Jobs","\uE8AB","admin/crawls/crawl/");
         Item("Scheduled Crawls","\uE787","admin/crawls/crawlschedule/");
         Item("Archive Results","\uE8A5","admin/core/archiveresult/");
@@ -263,6 +265,8 @@ public partial class MainWindow : Window
         AddURLs.Margin = header ? new Thickness(10,4,10,4) : new Thickness(10,12,10,0);
         AddURLs.SetResourceReference(BackgroundProperty, header ? "AddFill" : "HeaderBrush");
         AutomationProperties.SetItemStatus(AddURLs, path == "add/" ? "Selected" : "");
+        ProgressPanel.SetResourceReference(BorderBrushProperty, path == Activity ? "SelectedLine" : "CardStrokeColorDefaultBrush");
+        AutomationProperties.SetItemStatus(ProgressPanel, path == Activity ? "Selected" : "");
         foreach (var b in Navigation.Children.OfType<Button>().Append(SettingsButton))
         {
             bool selected = (string?)b.Tag == path;

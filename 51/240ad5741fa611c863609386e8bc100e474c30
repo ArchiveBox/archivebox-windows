@@ -1,0 +1,25 @@
+MainWindow.xaml.cs
+  s_cbdca2b452bda0::t_0ad01deb29b6a5 6,12,87-130,189-194,201-202,241-243,246-248,250,252-253,260,540,653
+  s_cbdca2b452bda0::t_dd13d25a627300 244-245
+MainWindow.xaml
+  s_cbdca2b452bda0::t_48e5d7f10b28ff 6,8-18,20-21,23-36,38-44,46-72,74-76,79-90,98,100-101,106,109,113,121-122,126
+  s_cbdca2b452bda0::t_8ef479f330bb8a 7,19,22,91-92
+embedded.js
+  s_cbdca2b452bda0::t_0158e4755a1f96 60-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "51240ad5741fa611c863609386e8bc100e474c30",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

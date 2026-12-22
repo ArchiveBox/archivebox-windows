@@ -1,0 +1,24 @@
+.github/gallery.js
+  s_cbdca2b452bda0::t_69858c0880a066 40
+embedded.js
+  s_cbdca2b452bda0::t_b96381248b9423 33
+  s_cbdca2b452bda0::t_69858c0880a066 48-49
+MainWindow.xaml.cs
+  s_cbdca2b452bda0::t_69858c0880a066 26,456
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8f0147319c06d7f688c060cb85a1efa14cd5ee4b",
+  "prompts": {},
+  "sessions": {
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

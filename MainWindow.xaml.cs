@@ -22,6 +22,7 @@ namespace ArchiveBox;
 public partial class MainWindow : Window
 {
     private const string Snapshots = "admin/core/snapshot/grid/";
+    private const string Agent = "admin/agent/";
     private const string Activity = "admin/?activity=1#activity";
     private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private readonly Preferences settings = ArchiveBox.Preferences.Load();
@@ -117,6 +118,7 @@ public partial class MainWindow : Window
         Resources["HeaderPressed"] = contrast ? SystemColors.ControlBrush : new SolidColorBrush(Color.FromRgb(130,21,62));
         Resources["SelectedFill"] = contrast ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(32,196,71,117));
         Resources["SelectedLine"] = contrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromRgb(204,66,118));
+        Resources["AgentOutline"] = contrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromArgb(110,196,71,117));
         if (!OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)) return;
         const int DWMWA_CAPTION_COLOR = 35, DWMWA_TEXT_COLOR = 36;
         const uint DWMWA_COLOR_DEFAULT = 0xffffffff;
@@ -200,12 +202,18 @@ public partial class MainWindow : Window
             row.Children.Add(new TextBlock {Text = name});
             var button = new Button {HorizontalAlignment = HorizontalAlignment.Stretch, Content = row, Tag = path, MinHeight = 36, HorizontalContentAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0,1,0,1), Padding = new Thickness(11,4,4,4), BorderThickness = new Thickness(3,0,0,0), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent};
+            if (path == Agent)
+            {
+                // Keep the bolt and label aligned with rows that reserve 3px on the left.
+                button.BorderThickness = new Thickness(1);
+                button.Padding = new Thickness(13,3,3,3);
+            }
             AutomationProperties.SetName(button, name);
             AutomationProperties.SetAutomationId(button, name.Replace(" ", ""));
             button.Click += (_,_) => { if (path.StartsWith("https://")) Launch(new Uri(path)); else Navigate(path); };
             Navigation.Children.Add(button);
         }
-        Item("AI Agent","\uE945","admin/agent/");
+        Item("AI Agent","\uE945",Agent);
         Item("Activity","\uE9D9",Activity);
         Section("Collection");
         Item("Snapshots","\uECA5",Snapshots);
@@ -257,8 +265,16 @@ public partial class MainWindow : Window
             }
             else
             {
-                b.Background = Brushes.Transparent;
-                b.BorderBrush = Brushes.Transparent;
+                if ((string?)b.Tag == Agent)
+                {
+                    b.SetResourceReference(BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
+                    b.SetResourceReference(BorderBrushProperty, "AgentOutline");
+                }
+                else
+                {
+                    b.Background = Brushes.Transparent;
+                    b.BorderBrush = Brushes.Transparent;
+                }
                 b.FontWeight = FontWeights.Normal;
                 AutomationProperties.SetItemStatus(b,"");
             }

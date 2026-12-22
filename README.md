@@ -17,10 +17,10 @@
 <a href="https://windows.archivebox.io/screenshots/#snapshots"><img src="https://windows.archivebox.io/screenshots/Snapshots.png" width="900" alt="ArchiveBox on Windows with Snapshots open and the collection sidebar visible"></a>
 </p>
 
-**Extract the ZIP and open `ArchiveBox.exe`.** Choose **This PC** to create an administrator account, or enter your server address and API key in **Connection Settings**.
+**Extract the ZIP and open `ArchiveBox.exe`.** Choose **This PC** to create an administrator account, or enter your server address and API key in **Settings**.
 
 - 📥 **Save links.** Paste URLs with `Ctrl+Shift+V`, add tags and start a crawl.
 - 🔎 **Find a page.** Press `Ctrl+K` to search, then open a snapshot to revisit the saved copy.
-- 🗂️ **Browse files in Explorer.** Choose **Open archive folder** in Connection Settings.
+- 🗂️ **Browse files in Explorer.** Choose **Open archive folder** in Settings.
 - 🖥️ **Run locally.** ArchiveBox uses WSL 2 when available and [Unkernel](https://github.com/ArchiveBox/archivebox-unkernel) otherwise. Each collection stays with its original VM.
 - ⏱️ **Keep archiving in the background.** Open **Activity** from the system tray to check progress.

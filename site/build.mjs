@@ -21,7 +21,7 @@ const screens = {
     Activity: ['Activity', 'Follow the progress of your crawls as ArchiveBox saves each page.'],
     Agent: ['AI Agent', 'Open the ArchiveBox agent from the Windows sidebar.'],
     Welcome: ['Welcome', 'Set up a local server or connect to an existing ArchiveBox collection.'],
-    Settings: ['Connection Settings', 'Manage your server, open your archive folder and choose when ArchiveBox starts.']
+    Settings: ['Settings', 'Manage your server, open your archive folder and choose when ArchiveBox starts.']
 };
 const captures = [];
 for (const [name, [title, description]] of Object.entries(screens)) {
@@ -81,7 +81,7 @@ const homepage = `
       </article>
       <article>
         <h2>Open files in Explorer</h2>
-        <p>In <strong>Connection Settings</strong>, choose <strong>Open archive folder</strong> to browse the files saved for each page.</p>
+        <p>In <strong>Settings</strong>, choose <strong>Open archive folder</strong> to browse the files saved for each page.</p>
       </article>
     </section>
     <section class="abx-marquee" aria-label="App screenshots">

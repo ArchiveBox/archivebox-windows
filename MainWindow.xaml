@@ -138,7 +138,8 @@
                 </Button>
             </StackPanel>
             <ScrollViewer Margin="8,8,8,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                <StackPanel x:Name="Navigation" Margin="2" AutomationProperties.Name="Navigation"/>
+                <!-- Fluent scrollbars overlay the content. Leave the button outlines clear. -->
+                <StackPanel x:Name="Navigation" Margin="2,2,12,2" AutomationProperties.Name="Navigation"/>
             </ScrollViewer>
         </DockPanel>
         <GridSplitter x:Name="SidebarSplitter" Grid.Row="1" Width="8" HorizontalAlignment="Right" VerticalAlignment="Stretch"

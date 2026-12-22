@@ -213,7 +213,12 @@ public partial class MainWindow : Window
             AutomationProperties.SetName(button, name);
             // Preserve the existing UI Automation ID across the label change.
             AutomationProperties.SetAutomationId(button, path == Snapshots ? "Snapshots" : name.Replace(" ", ""));
-            if (path == Snapshots) button.ToolTip = "Browse snapshots";
+            if (path == Snapshots)
+            {
+                button.ToolTip = "Browse snapshots";
+                AutomationProperties.SetHelpText(button, "Browse snapshots");
+                ToolTipService.SetShowsToolTipOnKeyboardFocus(button, false);
+            }
             button.Click += (_,_) => { if (path.StartsWith("https://")) Launch(new Uri(path)); else Navigate(path); };
             Navigation.Children.Add(button);
         }

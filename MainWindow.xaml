@@ -108,10 +108,10 @@
             </Grid>
             <StackPanel DockPanel.Dock="Bottom" Margin="10,6,10,10">
                 <Button x:Name="SettingsButton" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch" Padding="11,8" Click="Settings"
-                        Background="Transparent" BorderThickness="3,0,0,0" BorderBrush="Transparent" ToolTip="Connection Settings (Ctrl+,)" AutomationProperties.Name="Connection Settings">
+                        Background="Transparent" BorderThickness="3,0,0,0" BorderBrush="Transparent" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE713;" FontSize="16" VerticalAlignment="Center" Width="32"/>
-                        <TextBlock Text="Connection Settings"/>
+                        <TextBlock Text="Settings"/>
                     </StackPanel>
                 </Button>
                 <Separator Margin="4,6"/>

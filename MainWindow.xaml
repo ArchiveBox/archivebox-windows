@@ -35,10 +35,26 @@
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
         </Style>
     </Window.Resources>
-    <DockPanel>
-        <Grid DockPanel.Dock="Top" Background="{DynamicResource HeaderBrush}">
+    <Grid x:Name="Layout">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="SidebarColumn"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid Grid.ColumnSpan="2" Background="{DynamicResource HeaderBrush}">
             <StackPanel Orientation="Horizontal" Margin="10,6,0,6" HorizontalAlignment="Left">
-                <Button Style="{StaticResource HeaderButton}" ToolTip="Toggle navigation (Ctrl+M)" Content="&#xE700;" Click="Toggle"/>
+                <Button x:Name="SidebarToggle" Style="{StaticResource HeaderButton}" ToolTip="Hide sidebar (Ctrl+M)"
+                        AutomationProperties.AcceleratorKey="Ctrl+M" Click="Toggle">
+                    <Border Width="18" Height="15" CornerRadius="3" BorderThickness="1.5" BorderBrush="{DynamicResource HeaderText}">
+                        <Border Width="5" HorizontalAlignment="Left" CornerRadius="1,0,0,1" BorderThickness="0,0,1,0"
+                                BorderBrush="{DynamicResource HeaderText}">
+                            <Border Background="{DynamicResource HeaderText}" Opacity="0.75" Visibility="{Binding Visibility,ElementName=Rail}"/>
+                        </Border>
+                    </Border>
+                </Button>
                 <Border Background="{DynamicResource HeaderText}" Width="1" Opacity="0.3" Margin="6,9"/>
                 <Button x:Name="Back" Style="{StaticResource HeaderButton}" ToolTip="Back (Alt+Left)" Content="&#xE72B;" Click="GoBack" IsEnabled="False"/>
                 <Button x:Name="Forward" Style="{StaticResource HeaderButton}" ToolTip="Forward (Alt+Right)" Content="&#xE72A;" Click="GoForward" IsEnabled="False"/>
@@ -77,7 +93,7 @@
                 <Button Style="{StaticResource HeaderButton}" ToolTip="Open in browser" Content="&#xE8A7;" x:Name="External" Click="OpenPage" IsEnabled="False"/>
             </StackPanel>
         </Grid>
-        <DockPanel x:Name="Rail" DockPanel.Dock="Left" Width="236">
+        <DockPanel x:Name="Rail" Grid.Row="1">
             <Grid DockPanel.Dock="Top" x:Name="AddBar" Background="{DynamicResource HeaderBrush}" MinHeight="44">
                 <Button x:Name="AddURLs" Click="AddPage" Style="{StaticResource HeaderButton}" Margin="10,4"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,2"
@@ -121,11 +137,31 @@
                     </StackPanel>
                 </Button>
             </StackPanel>
-            <ScrollViewer Margin="8,8,4,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                <StackPanel x:Name="Navigation" Margin="2,2,8,2" AutomationProperties.Name="Navigation"/>
+            <ScrollViewer Margin="8,8,8,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <StackPanel x:Name="Navigation" Margin="2" AutomationProperties.Name="Navigation"/>
             </ScrollViewer>
         </DockPanel>
-        <Grid>
+        <GridSplitter x:Name="SidebarSplitter" Grid.Row="1" Width="8" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                      Visibility="{Binding Visibility,ElementName=Rail}" Background="Transparent" ResizeDirection="Columns"
+                      ResizeBehavior="CurrentAndNext" KeyboardIncrement="12" DragCompleted="SaveSidebarWidth" KeyUp="SidebarKeyUp"
+                      AutomationProperties.Name="Resize sidebar" ToolTip="Resize sidebar">
+            <GridSplitter.Template>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Grid Background="{TemplateBinding Background}">
+                        <Border x:Name="Grip" Width="2" Height="36" CornerRadius="1" Background="{DynamicResource TextFillColorSecondaryBrush}" Opacity="0.45"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Opacity" Value="1"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Grip" Property="Opacity" Value="1"/>
+                            <Setter TargetName="Grip" Property="Background" Value="{DynamicResource SelectedLine}"/>
+                            <Setter TargetName="Grip" Property="Width" Value="4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </GridSplitter.Template>
+        </GridSplitter>
+        <Grid Grid.Row="1" Grid.Column="1">
             <Border x:Name="BrowserHost" Visibility="Collapsed"/>
             <ScrollViewer x:Name="Preferences" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource LayerFillColorDefaultBrush}">
                 <StackPanel Margin="20,22,20,28" MaxWidth="660">
@@ -236,5 +272,5 @@
                 </StackPanel>
             </ScrollViewer>
         </Grid>
-    </DockPanel>
+    </Grid>
 </Window>

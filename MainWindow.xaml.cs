@@ -46,6 +46,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        SidebarColumn.Width = new GridLength(Math.Clamp(settings.SidebarWidth, 212, 420));
+        Layout.SizeChanged += (_,_) => FitSidebar();
         BuildNavigation();
         Address.Text = settings.Address;
         BackgroundMode.IsChecked = settings.Tray;
@@ -400,7 +402,8 @@ public partial class MainWindow : Window
     {
         // InPrivate partitions are unique per connection. Reusing history or
         // cookies across two local loopback ports would mix administrator sessions.
-        var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(ArchiveBox.Preferences.Root, "WebView2"));
+        var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(ArchiveBox.Preferences.Root, "WebView2"),
+            new CoreWebView2EnvironmentOptions { ScrollBarStyle = CoreWebView2ScrollbarStyle.FluentOverlay });
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.IsInPrivateModeEnabled = true;
         options.ProfileName = "ArchiveBox" + Guid.NewGuid().ToString("N");
@@ -662,7 +665,34 @@ public partial class MainWindow : Window
     private void OpenPage(object sender, RoutedEventArgs e) { if (web?.Source != null) Launch(web.Source); }
     private void Settings(object sender, RoutedEventArgs e) => ShowPreferences();
     private void AddPage(object sender, RoutedEventArgs e) => Navigate("add/");
-    private void Toggle(object sender, RoutedEventArgs e) => Rail.Visibility = Rail.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+    private void Toggle(object sender, RoutedEventArgs e)
+    {
+        bool hide = Rail.Visibility == Visibility.Visible;
+        Rail.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        SidebarToggle.ToolTip = hide ? "Show sidebar (Ctrl+M)" : "Hide sidebar (Ctrl+M)";
+        FitSidebar();
+    }
+
+    private void FitSidebar()
+    {
+        // Clamp the rendered width only. Collapsing or snapping the window to
+        // a narrow desktop region must preserve the user's preferred width.
+        bool visible = Rail.Visibility == Visibility.Visible;
+        SidebarColumn.MinWidth = visible ? 212 : 0;
+        SidebarColumn.MaxWidth = visible ? Math.Clamp(Layout.ActualWidth - 420, 212, 420) : 0;
+    }
+
+    private void SidebarKeyUp(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Left or Key.Right) SaveSidebarWidth(sender, e);
+    }
+
+    private void SaveSidebarWidth(object sender, RoutedEventArgs e)
+    {
+        if (SidebarColumn.Width.Value == settings.SidebarWidth) return;
+        settings.SidebarWidth = SidebarColumn.Width.Value;
+        settings.Save();
+    }
     private void GoBack(object sender, RoutedEventArgs e) { if (Back.IsEnabled) web!.GoBack(); }
     private void GoForward(object sender, RoutedEventArgs e) { if (Forward.IsEnabled) web!.GoForward(); }
     private void Reload(object sender, RoutedEventArgs e) { if (Refresh.IsEnabled) web!.Reload(); }

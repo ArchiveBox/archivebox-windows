@@ -310,6 +310,37 @@ try {
     }
     Invoke-Control 'Snapshots'
     Show-Page 'Snapshots'
+    # Use the real divider beside WebView2. An overlapping browser HWND can
+    # swallow mouse input even when UI Automation reports a visible splitter.
+    $divider = Find-Control 'SidebarSplitter'
+    $point = $divider.GetClickablePoint()
+    [void][DesktopDrag]::SetCursorPos($point.X,$point.Y)
+    [DesktopDrag]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+    try {
+        foreach ($dx in 12,24,36,48,60) {
+            Start-Sleep -Milliseconds 80
+            [void][DesktopDrag]::SetCursorPos(($point.X+$dx),$point.Y)
+        }
+    } finally {
+        [DesktopDrag]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+    }
+    Start-Sleep -Milliseconds 300
+    $wide = $divider.Current.BoundingRectangle.Left
+    if ($wide -le $point.X) { throw 'Dragging did not widen the sidebar' }
+    $divider.SetFocus()
+    [Windows.Forms.SendKeys]::SendWait('{LEFT}')
+    Start-Sleep -Milliseconds 300
+    $adjusted = $divider.Current.BoundingRectangle.Left
+    if ($adjusted -ge $wide) { throw 'Left arrow did not resize the sidebar' }
+    Save-Screen 'Resized'
+    Invoke-Control 'SidebarToggle'
+    Start-Sleep -Milliseconds 300
+    if ((Find-Control 'SidebarToggle').Current.Name -notlike 'Show sidebar*') { throw 'Sidebar did not collapse' }
+    Save-Screen 'Collapsed'
+    Invoke-Control 'SidebarToggle'
+    Start-Sleep -Milliseconds 300
+    if ((Find-Control 'SidebarSplitter').Current.BoundingRectangle.Left -ne $adjusted) { throw 'Sidebar width changed when reopened' }
+    [void][DesktopDrag]::SetCursorPos(0,0)
     (Find-Control 'Search').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('pixel')
     (Find-Control 'Search').SetFocus()
     [Windows.Forms.SendKeys]::SendWait('{ENTER}')

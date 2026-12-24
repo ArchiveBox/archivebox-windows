@@ -41,11 +41,13 @@ if (window === top && location.hostname === '127.0.0.1') {
             await wait(() => document.querySelector('textarea[name="url"]')?.offsetWidth);
             await ready('NewURLs');
         } else if (path === '/admin/activity/') {
-            // Wait for the actual two-URL crawl to reach the live monitor.
+            // Narrow layouts hide the tag badges behind Crawl settings.
+            // Match the tag on the rendered crawl without opening that menu.
             await wait(() => {
                 const monitor = document.querySelector('#progress-monitor');
-                return monitor?.offsetWidth && monitor.querySelector('.crawl-header') &&
-                    monitor.innerText.includes('software') && !monitor.innerText.includes('Loading status');
+                return monitor?.offsetWidth && !monitor.innerText.includes('Loading status') &&
+                    [...monitor.querySelectorAll('.crawl-header')].some(header =>
+                        header.offsetWidth && header.querySelector('.crawl-badges')?.textContent.includes('software'));
             });
             await ready('Activity');
         } else if (path.startsWith('/admin/agent/')) {

@@ -43,9 +43,10 @@ if [[ ${3:-} == wsl ]]; then
         export LITEPARSE_PARALLEL_WORKERS=$((cpus > 4 ? 4 : cpus))
     fi
 else
-    # Two full Chromium captures competing for the emulated CPUs can
-    # exhaust both snapshots' hook budgets before either saves its image.
-    export CRAWL_MAX_CONCURRENT_SNAPSHOTS=1
+    # Keep the one slot through hashing. urls-all-at-once frees it when
+    # Chrome closes, so the next browser competes with saved-file hooks
+    # for the emulated CPUs before the first snapshot has finished.
+    export CRAWL_ALGORITHM=urls-one-by-one CRAWL_MAX_CONCURRENT_SNAPSHOTS=1
     export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
 fi
 # The desktop disk includes the native binary from the same dev image.

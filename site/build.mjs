@@ -123,6 +123,20 @@ const gallery = `
       </div>
     </div>`;
 
+// Use the same publisher as the other apps while keeping this site's own canonical URL.
+const publisher = { '@id': 'https://archivebox.io/#organization' };
+const metadata = {
+    '@context': 'https://schema.org',
+    '@graph': [
+        { '@type': 'Organization', ...publisher, name: 'ArchiveBox', url: 'https://archivebox.io/',
+          logo: 'https://archivebox.io/assets/icon.png',
+          sameAs: ['https://github.com/ArchiveBox', 'https://x.com/ArchiveBoxApp', 'https://www.linkedin.com/company/archivebox/'] },
+        { '@type': 'WebSite', '@id': canonical + '#website', url: canonical, name: 'ArchiveBox', publisher },
+        { '@type': 'SoftwareApplication', '@id': canonical + '#application', url: canonical, publisher,
+          name: 'ArchiveBox for Windows', operatingSystem: 'Windows', inLanguage: 'en' },
+    ],
+};
+
 for (const [path, title, body] of [['','ArchiveBox for Windows',homepage],['screenshots/','Screenshots · ArchiveBox for Windows',gallery]]) {
     const description = path ? 'Explore ArchiveBox for Windows in screenshots from the Windows desktop.' :
         'Save websites, search snapshots and manage your own archive with the native ArchiveBox app for Windows.';
@@ -132,6 +146,7 @@ for (const [path, title, body] of [['','ArchiveBox for Windows',homepage],['scre
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>${title}</title>
+  ${path ? '' : `<script type="application/ld+json">${JSON.stringify(metadata)}</script>`}
   <link rel="canonical" href="${canonical}${path}">
   <meta name="description" content="${description}">
   <meta name="theme-color" content="#9b2854">

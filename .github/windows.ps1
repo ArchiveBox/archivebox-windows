@@ -402,18 +402,21 @@ try {
     Write-Host "Add accepted: $($timer.ElapsedMilliseconds) ms"
     if (!$crawl.success -or $crawl.result.queued_urls.Count -ne $urls.Count) { throw 'Expected all URLs to be queued' }
     "ARCHIVEBOX_ADD_START=$started" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-    # Wait for Chrome to start before subscribing to Activity's stream of
-    # live frames. Actual archive writes are the readiness signal.
+    # A snapshot can get its first file while Chrome is still preparing
+    # extensions. Record that time independently of the extension check.
+    $firstWrite = $null
     $setupFiles = 0
     $deadline = [DateTime]::UtcNow.AddMinutes(6)
     do {
         $written = @(Get-ChildItem "$root/archivist/snapshots" -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Length -gt 0 })
-        if ($written.Count -ge 1) { break }
+        if ($written.Count -ge 1 -and $null -eq $firstWrite) { $firstWrite = $timer.ElapsedMilliseconds }
         # The browser profile and extensions are prepared at crawl scope
         # before the first snapshot. Count only new nonempty setup outputs.
         $setup = @(Get-ChildItem "$root/archivist/crawls" -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Length -gt 0 })
+        $selection = @($setup | Where-Object { $_.Name -eq 'archivewebpage.extension.json' })
+        if ($written.Count -ge 1 -and $selection.Count -ge 1) { break }
         if ($setup.Count -gt $setupFiles) {
             $recent = $setup | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
             Write-Host $recent.Directory.Name $recent.Name
@@ -430,13 +433,14 @@ try {
                 }
             }
         }
-        if ([DateTime]::UtcNow -gt $deadline) { throw 'Missing new Windows snapshot files' }
+        if ([DateTime]::UtcNow -gt $deadline) {
+            throw "Expected snapshot files and ArchiveWeb.page selection, found $($written.Count) files and $($selection.Count) selections"
+        }
         Start-Sleep -Seconds 4
     } while ($true)
-    Write-Host "Add URLs to first Windows snapshot file: $($timer.ElapsedMilliseconds) ms"
+    Write-Host "Add URLs to first Windows snapshot file: $firstWrite ms"
     # A successful capture alone can't tell whether the VM prepared a new
     # copy in the persona directory. Check the actual path Chrome was given.
-    $selection = @(Get-ChildItem "$root/archivist/crawls" -Recurse -File -Filter 'archivewebpage.extension.json')
     if ($selection.Count -ne 1) { throw 'Expected one ArchiveWeb.page selection for the fresh crawl' }
     $extension = Get-Content -Raw -LiteralPath $selection[0].FullName | ConvertFrom-Json
     if ($extension.unpacked_path -cnotmatch '^/opt/archivebox/lib/chromewebstore/\.archivewebpage/[^/]+$') {

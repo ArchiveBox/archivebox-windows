@@ -35,6 +35,7 @@ $second = 'https://archivebox.io/'
 $third = 'https://news.ycombinator.com/'
 Set-Content "$links/Bookmarks.txt" -Encoding Ascii -Value @($first,$second)
 Set-Content "$links/News.txt" -Encoding Ascii -Value $third
+Write-Host "Opening Reading list in Explorer"
 Start-Process explorer.exe -ArgumentList ('"' + $links + '"')
 $shell = New-Object -ComObject Shell.Application
 $deadline = [DateTime]::UtcNow.AddSeconds(20)
@@ -61,6 +62,7 @@ function Import-TextFile($basename, $expected, $screenshot) {
         } | Select-Object -First 1
         if ([DateTime]::UtcNow -gt $deadline) { throw "Explorer: missing $basename.txt" }
     } until ($file)
+    Write-Host "Dragging $basename.txt from Explorer"
     $start = $file.GetClickablePoint()
     $dx = $bounds.Right - 145 - $start.X
     $dy = $bounds.Top + $bounds.Height * 0.55 - $start.Y
@@ -84,6 +86,7 @@ function Import-TextFile($basename, $expected, $screenshot) {
         [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
     $counter = New-Object Windows.Automation.PropertyCondition(
         [Windows.Automation.AutomationElement]::NameProperty, "$($expected.Count) URLs detected")
+    Write-Host "Checking the dropped URLs in WebView2"
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
     do {
         Start-Sleep -Milliseconds 500

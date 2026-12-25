@@ -49,7 +49,10 @@ else
     # Muted videos still autoplay with user-gesture-required. On emulated
     # CPUs, give capture hooks and their result writers priority over
     # continuous decoding and painting, even when the tab stays visible.
-    export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--renderer-cmd-prefix=/usr/bin/nice -n 8","--gpu-launcher=/usr/bin/nice -n 8","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
+    # The Linux zygote bypasses --gpu-launcher, leaving the compositor
+    # at normal priority. Launch directly and use one decoder thread so a
+    # looping video cannot occupy all four virtual cores.
+    export CHROME_ARGS_EXTRA='["--disable-gpu","--no-zygote","--video-threads=1","--num-raster-threads=1","--renderer-cmd-prefix=/usr/bin/nice -n 8","--gpu-launcher=/usr/bin/nice -n 8","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
 fi
 # The desktop disk includes the native binary from the same dev image.
 export PATH="$ABXPKG_LIB_DIR/bash/opencode/bin:$PATH"

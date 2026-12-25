@@ -22,13 +22,12 @@ plugins=(/venv/lib/python*/site-packages/abx_plugins/plugins)
 # images during scrolling and respect reduced motion during capture.
 CHROME_ARGS=$(node -p '
     const args = require(process.argv[1]).properties.CHROME_ARGS.default;
-    // Keep Skia CPU optimizations on the software rendering path.
+    // Reuse unchanged tiles during scroll and live previews on both guests.
     const omit = new Set(["--disable-lazy-loading", "--autoplay-policy=no-user-gesture-required",
-        "--disable-gesture-requirement-for-media-playback", "--disable-skia-runtime-opts"]);
-    // On WSL reuse unchanged tiles during scroll and live previews.
-    if (process.argv[2] === "wsl") omit.add("--disable-partial-raster");
+        "--disable-gesture-requirement-for-media-playback", "--disable-skia-runtime-opts",
+        "--disable-partial-raster"]);
     JSON.stringify(args.filter(arg => !omit.has(arg)))
-' "${plugins[0]}/chrome/config.json" "${3:-}")
+' "${plugins[0]}/chrome/config.json")
 export CHROME_ARGS
 if [[ ${3:-} == wsl ]]; then
     # Native Chromium can choose its own raster thread count. Wait for
@@ -47,7 +46,10 @@ else
     # Chrome closes, so the next browser competes with saved-file hooks
     # for the emulated CPUs before the first snapshot has finished.
     export CRAWL_ALGORITHM=urls-one-by-one CRAWL_MAX_CONCURRENT_SNAPSHOTS=1
-    export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
+    # Muted videos still autoplay with user-gesture-required. On emulated
+    # CPUs, give capture hooks and their result writers priority over
+    # continuous decoding and painting, even when the tab stays visible.
+    export CHROME_ARGS_EXTRA='["--disable-gpu","--num-raster-threads=1","--renderer-cmd-prefix=/usr/bin/nice -n 8","--gpu-launcher=/usr/bin/nice -n 8","--autoplay-policy=user-gesture-required","--force-prefers-reduced-motion"]'
 fi
 # The desktop disk includes the native binary from the same dev image.
 export PATH="$ABXPKG_LIB_DIR/bash/opencode/bin:$PATH"

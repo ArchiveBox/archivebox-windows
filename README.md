@@ -23,4 +23,4 @@
 - 🔎 **Find a page.** Press `Ctrl+K` to search, then open a snapshot to revisit the saved copy.
 - 🗂️ **Browse files in Explorer.** Choose **Open archive folder** in Settings.
 - 🖥️ **Run locally.** ArchiveBox uses WSL 2 when available and [Unkernel](https://github.com/ArchiveBox/archivebox-unkernel) otherwise. Each collection stays with its original VM.
-- ⏱️ **Keep archiving in the background.** Open **Activity** from the system tray to check progress.
+- ⏱️ **Keep archiving in the background.** Select the live progress card to check on downloads.

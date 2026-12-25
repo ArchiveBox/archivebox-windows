@@ -62,7 +62,7 @@ public partial class MainWindow : Window
             ContextMenuStrip = new Forms.ContextMenuStrip()
         };
         tray.DoubleClick += (_,_) => ActivateTask("open");
-        foreach (var (text, action) in new[] { ("Open ArchiveBox","open"), ("Add URLs","add"), ("Activity","activity"), ("Connection Settings","settings") })
+        foreach (var (text, action) in new[] { ("Open ArchiveBox","open"), ("Add URLs","add"), ("Connection Settings","settings") })
             tray.ContextMenuStrip.Items.Add(text, null, (_,_) => ActivateTask(action));
         tray.ContextMenuStrip.Items.Add("Exit", null, async (_,_) => await Quit());
         timer.Tick += async (_,_) => await Poll();

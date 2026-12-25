@@ -81,7 +81,7 @@ const homepage = `
       </article>
       <article>
         <h2>Keep archiving in the tray</h2>
-        <p>Close the window while ArchiveBox works. Open <strong>Activity</strong> from the system tray to check on downloads.</p>
+        <p>Close the window while ArchiveBox works. Select the live progress card to check on downloads.</p>
       </article>
       <article>
         <h2>Open files in Explorer</h2>

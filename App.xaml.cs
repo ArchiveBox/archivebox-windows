@@ -40,7 +40,7 @@ public partial class App : Application
         window.Show();
         _ = Listen(window);
         var list = new JumpList();
-        foreach (var (label, task) in new[] { ("Add URLs","add"), ("Search Archive","search"), ("Activity","activity") })
+        foreach (var (label, task) in new[] { ("Add URLs","add"), ("Search Archive","search") })
             list.JumpItems.Add(new JumpTask { Title = label, ApplicationPath = Environment.ProcessPath, Arguments = task });
         JumpList.SetJumpList(this, list);
         await window.Start(action);

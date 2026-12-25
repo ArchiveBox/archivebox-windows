@@ -15,6 +15,22 @@ if ($env:ARCHIVEBOX_TEST_URL) {
 }
 $expected = 4 + $urls.Count
 
+function Read-IndexLines($path) {
+    # ReadLines denies concurrent writes on Windows. The guest may be
+    # appending a hook result or replacing the index while we inspect it.
+    $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+    $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share)
+    try {
+        $reader = [IO.StreamReader]::new($stream)
+        try {
+            $text = $reader.ReadToEnd()
+            # The newline terminates a JSONL record. A partial append will
+            # appear in the next progress sample once the writer finishes.
+            $text.Substring(0, $text.LastIndexOf("`n") + 1) -split "\r?\n"
+        } finally { $reader.Dispose() }
+    } finally { $stream.Dispose() }
+}
+
 function Find-Control($id, $seconds = 20) {
     $condition = New-Object Windows.Automation.AndCondition(
         (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)),
@@ -129,7 +145,7 @@ if ($Stage -eq 'Capture') {
                 # can still contain a failed navigation or screenshot.
                 Write-Host $index.Directory.Parent.Name
                 $missingHashes = !(Test-Path -LiteralPath (Join-Path $index.Directory.FullName 'hashes/hashes.json'))
-                foreach ($line in [IO.File]::ReadLines($index.FullName)) {
+                foreach ($line in (Read-IndexLines $index.FullName)) {
                     # A killed hook can leave ArchiveResult.output_str empty.
                     # Read its diagnostic stream without dumping its environment.
                     if (($missingHashes -or $newImages.Count -ne $urls.Count) -and $line -match '"type":\s*"Process"') {
@@ -428,7 +444,7 @@ try {
             $deadline = [DateTime]::UtcNow.AddMinutes(6)
         }
         foreach ($index in Get-ChildItem "$root/archivist/crawls/*/*/*/index.jsonl" -ErrorAction SilentlyContinue) {
-            foreach ($record in [IO.File]::ReadLines($index.FullName)) {
+            foreach ($record in (Read-IndexLines $index.FullName)) {
                 if ($record -notmatch '"status":\s*"failed"') { continue }
                 $hook = $record | ConvertFrom-Json
                 if ($hook.type -eq 'Process' -and $hook.plugin -eq 'chrome' -and $hook.status -eq 'failed') {

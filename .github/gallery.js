@@ -32,7 +32,11 @@ if (window === top && location.hostname === '127.0.0.1') {
                 });
             });
             await wait(() => !document.querySelector('#progress-monitor')?.innerText.includes('Loading status'));
-            await ready('Snapshots');
+            // Settings hides WebView2 without unloading the first grid. Its
+            // old title must not signal readiness for the next Explorer drop.
+            const firstGrid = !sessionStorage.getItem('gallery.grid');
+            sessionStorage.setItem('gallery.grid', 'loaded');
+            await ready(firstGrid ? 'Startup' : 'Snapshots');
         } else if (path === '/admin/core/snapshot/' && new URLSearchParams(location.search).get('q') === 'pixel') {
             await wait(() => /Pixel art for an incompetent artist/i.test(document.body.innerText));
             sessionStorage.setItem('gallery','ForumDL');

@@ -46,7 +46,7 @@ function Save-Screen($name) {
     $graphics.Dispose()
     $bitmap.Dispose()
 }
-function Show-Page($name) {
+function Show-Page($name, $screenshot = $name) {
     $condition = New-Object Windows.Automation.PropertyCondition(
         [Windows.Automation.AutomationElement]::NameProperty, "ArchiveBox gallery $name")
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
@@ -59,7 +59,7 @@ function Show-Page($name) {
         }
         Start-Sleep -Milliseconds 300
     }
-    Save-Screen $name
+    Save-Screen $screenshot
 }
 
 if ($Stage -eq 'Capture') {
@@ -283,7 +283,7 @@ try {
     } while ($true)
     $process.Refresh()
     $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
-    Show-Page 'Snapshots'
+    Show-Page 'Startup' 'Snapshots'
     if (!(Test-Path "$folder/archive/users")) { throw 'Missing Windows archive' }
     Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -ArgumentList 'settings' -Wait
     $origin = (Find-Control 'CurrentAddress').Current.Name
@@ -382,10 +382,13 @@ try {
     # Expand the output groups in the same snapshot the reader is viewing.
     $toggle = New-Object Windows.Automation.PropertyCondition(
         [Windows.Automation.AutomationElement]::NameProperty, 'Toggle saved outputs')
-    # The disclosure sits at the edge of the replay beside the overlay
-    # scrollbar. Keyboard activation targets the button even when covered.
-    $window.FindFirst($tree,$toggle).SetFocus()
-    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    # The nested replay can reclaim focus between SetFocus and Enter.
+    # WebView2 exposes the disclosure's aria-expanded state directly.
+    $disclosure = $window.FindFirst($tree,$toggle).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($disclosure.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed) {
+        throw 'Expected collapsed saved outputs beside the WACZ replay'
+    }
+    $disclosure.Expand()
     Show-Page 'Outputs'
     Invoke-Control 'AIAgent'
     Show-Page 'Agent'

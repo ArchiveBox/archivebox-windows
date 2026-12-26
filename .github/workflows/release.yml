@@ -273,8 +273,10 @@ jobs:
             exit 0
           fi
           [[ "$status" == identical ]]
-          notes="Extract the ZIP and open ArchiveBox.exe. [Windows checks](https://github.com/$GH_REPO/actions/runs/${{ needs.source.outputs.run }})"
-          gh release create "$TAG" "$FILE" "$FILE.sha256" archivebox.erofs --prerelease="$PRERELEASE" --target "$SOURCE" --title "ArchiveBox for Windows $TAG" --notes "$notes"
+          # Tag the packaging revision verified above. Tagging an older workflow
+          # can fail with the release token even when the app sources match.
+          notes="Extract the ZIP and open ArchiveBox.exe. [Windows checks](https://github.com/$GH_REPO/actions/runs/${{ needs.source.outputs.run }}) · [App source](https://github.com/$GH_REPO/commit/$SOURCE)"
+          gh release create "$TAG" "$FILE" "$FILE.sha256" archivebox.erofs --prerelease="$PRERELEASE" --target "$GITHUB_SHA" --title "ArchiveBox for Windows $TAG" --notes "$notes"
           sha=sha256:$(sha256sum archivebox.erofs | cut -d' ' -f1)
           gh release view "$TAG" --json assets | jq -e --arg digest "$sha" 'any(.assets[]; .name=="archivebox.erofs" and .digest==$digest)'
           gh release upload windows "$FILE" "$FILE.sha256" --clobber

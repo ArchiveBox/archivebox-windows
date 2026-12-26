@@ -67,7 +67,8 @@ jobs:
           git merge-base --is-ancestor "$sha" HEAD
           # Packaging changes can arrive while a new app is still being
           # tested. Its completed Windows run will trigger distribution.
-          if [[ "$GITHUB_EVENT_NAME" == push ]] && ! git diff --quiet "$sha" HEAD -- "${app[@]}"; then
+          changed=$(git diff --name-only "$sha" HEAD -- "${app[@]}")
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && -n "$changed" ]]; then
             echo 'Waiting for the Windows build of the current app.'
             exit 0
           fi
@@ -263,7 +264,15 @@ jobs:
           PRERELEASE: ${{ needs.source.outputs.sign != 'true' }}
         run: |
           set -euo pipefail
-          [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          # A push during signing supersedes this ZIP. Never overwrite the
+          # download with the old build. API errors and divergent history
+          # must still fail the job.
+          status=$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...main" --jq .status)
+          if [[ "$status" == ahead ]]; then
+            echo "A newer commit superseded this download during packaging." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$status" == identical ]]
           notes="Extract the ZIP and open ArchiveBox.exe. [Windows checks](https://github.com/$GH_REPO/actions/runs/${{ needs.source.outputs.run }})"
           gh release create "$TAG" "$FILE" "$FILE.sha256" archivebox.erofs --prerelease="$PRERELEASE" --target "$SOURCE" --title "ArchiveBox for Windows $TAG" --notes "$notes"
           sha=sha256:$(sha256sum archivebox.erofs | cut -d' ' -f1)

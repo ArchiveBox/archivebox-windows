@@ -195,7 +195,7 @@
                         <TextBlock Text="Where do you want your data to live?" TextWrapping="Wrap" FontSize="24" FontWeight="SemiBold"/>
                         <TextBlock Margin="0,12" TextWrapping="Wrap" Text="Your server is the device that downloads web pages and stores your archive."/>
                         <TextBlock TextWrapping="Wrap" Text="On and plugged in most of the time"/>
-                        <TextBlock TextWrapping="Wrap" Text="&gt;2 GB RAM (ideally &gt;4 GB) · &gt;50 GB free storage" Margin="0,4,0,12"/>
+                        <TextBlock TextWrapping="Wrap" Text="&gt;4 GB RAM (ideally &gt;8 GB) · &gt;50 GB free storage" Margin="0,4,0,12"/>
                         <UniformGrid Columns="2">
                             <Button x:Name="SetupLocal" Click="StartLocal" Style="{StaticResource SetupChoice}" AutomationProperties.Name="This PC">
                                 <StackPanel>

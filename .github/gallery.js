@@ -1,7 +1,7 @@
 // CI only. Drive the same WebView2 controls as a user, then let UI
 // Automation know when the real content is ready for a desktop capture.
 // No debugging port or remote access to the signed-in browser is needed.
-if (window === top && location.hostname === '127.0.0.1') {
+if (window === top && location.hostname === 'archivebox.localhost') {
     document.addEventListener('DOMContentLoaded', async () => {
         const ready = async name => {
             await document.fonts.ready;

@@ -53,6 +53,14 @@ internal record Account(Uri Origin, Uri Admin, string Name, string Value, bool S
     private static readonly HttpClient Http = new(new HttpClientHandler {
         AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = DecompressionMethods.All
     });
+    // Server addresses are public. Authentication always happens on the
+    // receiving device and never travels in the QR, clipboard or URL.
+    public static byte[] PairingCode(string[] urls)
+    {
+        var link = "archivebox://connect?server=" + string.Join("&server=", Array.ConvertAll(urls, Uri.EscapeDataString));
+        return QRCoder.PngByteQRCodeHelper.GetQRCode(link, QRCoder.QRCodeGenerator.ECCLevel.M, 7);
+    }
+
     public static Uri Server(string input)
     {
         if (!Uri.TryCreate(input.Trim(), UriKind.Absolute, out var uri) ||
@@ -65,7 +73,15 @@ internal record Account(Uri Origin, Uri Admin, string Name, string Value, bool S
     {
         // The guest closes idle vsock connections independently of the
         // Windows pool. Never replay a login POST on a stale connection.
-        if (request.RequestUri!.IsLoopback) request.Headers.ConnectionClose = true;
+        // WebView2 resolves *.localhost internally. Native Windows DNS may
+        // not, so connect directly while keeping the browser's Host header.
+        var uri = request.RequestUri ?? throw new InvalidOperationException("Missing server address.");
+        if (uri.Scheme == "http" && uri.Host == "archivebox.localhost")
+        {
+            request.Headers.Host = uri.Authority;
+            request.RequestUri = uri = new UriBuilder(uri) { Host = "127.0.0.1" }.Uri;
+        }
+        if (uri.IsLoopback) request.Headers.ConnectionClose = true;
         using var response = await Http.SendAsync(request);
         if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
             throw new InvalidOperationException("Check your administrator credentials.");

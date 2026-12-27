@@ -303,14 +303,15 @@ try {
     if (!(Test-Path "$folder/archive/users")) { throw 'Missing Windows archive' }
     Start-Process -FilePath 'dist/win-x64/ArchiveBox.exe' -ArgumentList 'settings' -Wait
     $origin = (Find-Control 'CurrentAddress').Current.Name
-    if ($origin -notmatch '^http://127[.]0[.]0[.]1:[0-9]+/$') { throw 'Expected a local server' }
+    if ($origin -notmatch '^http://archivebox[.]localhost:[0-9]+/$') { throw 'Expected a local server' }
     Start-Sleep -Seconds 1
     if ((Find-Control 'Any').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) {
         throw 'Sharing on all interfaces must be opt-in.'
     }
     $tailnet = Find-Control 'Tailnet'
-    if ($tailnet.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
-        throw 'Expected Tailnet sharing by default.'
+    $expected = if ($tailnet.Current.IsEnabled) { [Windows.Automation.ToggleState]::On } else { [Windows.Automation.ToggleState]::Off }
+    if ($tailnet.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne $expected) {
+        throw 'Expected Tailnet sharing by default when connected.'
     }
     if ((Find-Control 'Custom').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) {
         throw 'Custom sharing must be opt-in.'
@@ -321,6 +322,9 @@ try {
     Show-Page 'Snapshots'
     . "$PSScriptRoot/drop.ps1"
 
+    # PowerShell uses the Windows resolver outside WebView2. Use the
+    # same loopback transport as the native client for the REST checks.
+    $origin = $origin.Replace('archivebox.localhost', '127.0.0.1')
     # Assert that the VM imported the full results, not just URL records.
     $login = @{username='archivist';password=$password} | ConvertTo-Json
     $auth = Invoke-RestMethod -Method Post -Uri "${origin}api/v1/auth/get_api_token" -ContentType 'application/json' -Body $login

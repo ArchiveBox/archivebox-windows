@@ -237,7 +237,8 @@
                                     <Button Content="Server log" Click="ToggleLog"/>
                                 </WrapPanel>
                                 <TextBlock x:Name="ExportState" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" FontSize="12" Margin="0,6,0,0"/>
-                                <WrapPanel Margin="0,8,0,4">
+                                <TextBlock Text="Choose which networks can connect to this device’s archive." Margin="0,12,0,0" TextWrapping="Wrap"/>
+                                <WrapPanel Margin="0,6,0,4">
                                     <CheckBox x:Name="Any" Content="Any" ToolTip="All IPv4 and IPv6 interfaces" Click="SetSharing" Margin="0,0,12,4" VerticalAlignment="Center"/>
                                     <CheckBox x:Name="Tailnet" Content="Tailnet" Click="SetSharing" IsEnabled="False" Margin="0,0,12,4" VerticalAlignment="Center"/>
                                     <Button x:Name="Guide" Content="Tailscale setup guide" Click="TailscaleGuide" Margin="0,0,12,4"/>
@@ -253,30 +254,21 @@
                                     <TextBlock x:Name="AddressError" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                                 </StackPanel>
                                 <TextBlock x:Name="NetworkStatus" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
-                                <StackPanel>
-                                    <TextBlock x:Name="TailnetStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                                    <WrapPanel x:Name="TailnetActions" Visibility="Collapsed" Margin="0,6,0,0">
-                                        <Button Content="Copy address" Click="CopyNetwork" Margin="0,0,8,6"/>
-                                        <Button x:Name="GuestQRCode" Content="Show QR code" Click="ShowPairingCode" Margin="0,0,8,6"/>
-                                    </WrapPanel>
-                                    <Expander Header="Advanced" Visibility="{Binding Visibility, ElementName=TailnetActions}">
-                                        <StackPanel>
-                                            <TextBlock Text="Sign in on your own phone with this PC’s administrator account." TextWrapping="Wrap" Margin="0,4,0,6"/>
-                                            <Button x:Name="Pair" HorizontalAlignment="Left" Content="Show QR code with API key" Click="ShowPairingCode"/>
-                                        </StackPanel>
+                                <DockPanel x:Name="SharingLinks" Visibility="Collapsed">
+                                    <Button x:Name="GuestQRCode" DockPanel.Dock="Right" Content="Show QR code" Click="ShowPairingCode" VerticalAlignment="Top" Margin="8,0,0,0"/>
+                                    <Expander x:Name="ShowAddresses" Header="Show addresses">
+                                        <ItemsControl x:Name="Addresses">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <WrapPanel Margin="0,4,0,0">
+                                                        <TextBlock Text="{Binding}" VerticalAlignment="Center" Margin="0,0,8,4" TextWrapping="Wrap"/>
+                                                        <Button Content="Copy address" Click="CopyNetwork" Margin="0,0,0,4"/>
+                                                    </WrapPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                     </Expander>
-                                </StackPanel>
-                                <ItemsControl x:Name="OtherAddresses">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <WrapPanel Margin="0,4,0,0" Tag="{Binding}">
-                                                <TextBlock Text="{Binding}" VerticalAlignment="Center" Margin="0,0,12,4" TextWrapping="Wrap"/>
-                                                <Button Content="Copy address" Click="CopyNetwork" Margin="0,0,8,4"/>
-                                                <Button Content="Show QR code" Click="ShowPairingCode" Margin="0,0,8,4"/>
-                                            </WrapPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                </DockPanel>
                                 <TextBox x:Name="Log" IsReadOnly="True" Visibility="Collapsed" Height="180" FontFamily="Consolas" FontSize="12"
                                          Margin="0,10,0,0" AutomationProperties.Name="Server log" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                             </StackPanel>

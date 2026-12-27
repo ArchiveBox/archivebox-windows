@@ -1,6 +1,6 @@
 function prepareThumbnails() {
     const shelf = document.querySelector('.stack-browser');
-    if (!shelf || location.hostname !== '127.0.0.1') return;
+    if (!shelf || location.hostname !== 'archivebox.localhost') return;
 
     // Both card documents display this same saved screenshot. Share the
     // already requested cover, including its revision, instead of sending
@@ -45,6 +45,6 @@ function prepareThumbnails() {
     });
 }
 
-if (window === window.top && location.hostname === '127.0.0.1') {
+if (window === window.top && location.hostname === 'archivebox.localhost') {
     document.addEventListener('DOMContentLoaded', prepareThumbnails, {once:true});
 }

@@ -12,7 +12,10 @@ export CHROME_TIMEOUT=180 CHROME_PAGELOAD_TIMEOUT=180 SCREENSHOT_TIMEOUT=180
 # The live activity pane is about 360px wide.
 export NODE_COMPILE_CACHE="$TMP_DIR/node-compile-cache"
 export CHROME_SCREENCAST_SCALE=0.25
-export BASE_URL="" ALLOWED_HOSTS="127.0.0.1${2:+,$2}" CSRF_TRUSTED_ORIGINS="$1"
+# The browser and native transport reach the same loopback port. A single
+# CSRF origin would also become the implicit BASE_URL on every remote device.
+export BASE_URL="" ALLOWED_HOSTS="archivebox.localhost,127.0.0.1${2:+,$2}"
+export CSRF_TRUSTED_ORIGINS="$1,http://127.0.0.1:${1##*:}"
 export SERVER_SECURITY_MODE=safe-onedomain-nojsreplay CHROME_PAGE_READY_TIMEOUT_MS=30000
 export SEARCH_BACKEND_ENGINE=ripgrep SEARCH_BACKEND_SONIC_ENABLED=False
 

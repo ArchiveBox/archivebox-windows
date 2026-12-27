@@ -51,11 +51,6 @@ public partial class MainWindow : Window
         BuildNavigation();
         Address.Text = settings.Address;
         BackgroundMode.IsChecked = settings.Tray;
-        Any.IsChecked = settings.Any;
-        Tailnet.IsChecked = settings.Tailnet;
-        Lan.IsChecked = settings.Lan;
-        Wan.IsChecked = settings.Wan;
-        Custom.IsChecked = settings.Custom;
         CustomAddresses.Text = settings.CustomAddresses;
         ShowSharing();
         // Coming back from the installer or signing in changes the available adapters.
@@ -300,7 +295,6 @@ public partial class MainWindow : Window
         Choose.IsEnabled = !server.Running;
         Stop.IsEnabled = server.Running;
         ExportIndex.IsEnabled = server.Origin != null && !exporting;
-        Pair.IsEnabled = UsingLocal && settings.LocalKey != "";
         Local.Content = NewDisk ? "Set up on this PC" : server.Running ? "Open server" : "Start server";
         Forget.IsEnabled = account != null || settings.OpenOnLaunch != "";
         TitleText.Text = account != null || !NewDisk ? "Connection Settings" : "Welcome to ArchiveBox";
@@ -342,7 +336,7 @@ public partial class MainWindow : Window
                 ExportState.Text = "";
                 NetworkStatus.Text = "";
                 ShowListeners("[]");
-                if (account?.Origin.IsLoopback == true && settings.OpenOnLaunch == "local") Disconnect();
+                if (account != null && settings.OpenOnLaunch == "local") Disconnect();
                 Status.Text = text.Length > 0 ? text : "Server stopped";
                 break;
         }
@@ -612,9 +606,14 @@ public partial class MainWindow : Window
     private bool refreshing, hasTailnet;
     private void ShowSharing()
     {
-        // Preserve the selected interfaces while Any overrides them.
-        Tailnet.IsEnabled = hasTailnet && !settings.Any;
-        Lan.IsEnabled = Wan.IsEnabled = Custom.IsEnabled = !settings.Any;
+        // While Any is selected the individual boxes remain available.
+        // Unchecking Any directly restores the previous selection.
+        Any.IsChecked = settings.Any;
+        Tailnet.IsEnabled = hasTailnet;
+        Tailnet.IsChecked = !settings.Any && hasTailnet && settings.Tailnet;
+        Lan.IsChecked = !settings.Any && settings.Lan;
+        Wan.IsChecked = !settings.Any && settings.Wan;
+        Custom.IsChecked = !settings.Any && settings.Custom;
         CustomSettings.Visibility = settings.Custom && !settings.Any ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -623,17 +622,25 @@ public partial class MainWindow : Window
         custom = settings.Custom ? settings.CustomAddresses : ""
     };
 
+    private string[] sharedUrls = Array.Empty<string>();
+    private Window? pairingDialog;
+
     private void ShowListeners(string json)
     {
         using var response = System.Text.Json.JsonDocument.Parse(json);
         var entries = response.RootElement.EnumerateArray();
-        var urls = entries.Where(e => e.TryGetProperty("url", out var url) && url.GetString() != "");
-        var tailnet = urls.FirstOrDefault(e => e.GetProperty("network").GetString() == "tailnet");
-        string address = tailnet.ValueKind == System.Text.Json.JsonValueKind.Undefined ? "" : tailnet.GetProperty("url").GetString()!;
-        TailnetActions.Tag = TailnetStatus.Text = address;
-        TailnetActions.Visibility = address == "" ? Visibility.Collapsed : Visibility.Visible;
-        OtherAddresses.ItemsSource = urls.Where(e => e.GetProperty("network").GetString() != "tailnet")
-            .Select(e => e.GetProperty("url").GetString()).ToArray();
+        // Loopback only points back to the scanning phone. Present usable
+        // addresses in order of preference, starting with the local network.
+        var urls = entries.Where(e => e.TryGetProperty("url", out var url) && url.GetString() != "")
+            .OrderBy(e => e.GetProperty("network").GetString() switch { "lan" => 0, "tailnet" => 1, "wan" => 3, _ => 2 })
+            .Select(e => e.GetProperty("url").GetString()!)
+            .Where(url => !new Uri(url).IsLoopback).ToArray();
+        if (!urls.SequenceEqual(sharedUrls))
+        {
+            pairingDialog?.Close();
+            Addresses.ItemsSource = sharedUrls = urls;
+            SharingLinks.Visibility = urls.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
         var errors = entries.Where(e => e.TryGetProperty("error", out _)).Select(e => e.GetProperty("error").GetString());
         if (errors.Any()) NetworkStatus.Text = string.Join(Environment.NewLine, errors);
     }
@@ -682,11 +689,16 @@ public partial class MainWindow : Window
 
     private void SetSharing(object sender, RoutedEventArgs e)
     {
-        settings.Any = Any.IsChecked == true;
-        settings.Tailnet = Tailnet.IsChecked == true;
-        settings.Lan = Lan.IsChecked == true;
-        settings.Wan = Wan.IsChecked == true;
-        settings.Custom = Custom.IsChecked == true;
+        if (sender == Any) settings.Any = Any.IsChecked == true;
+        else
+        {
+            if (sender == CustomAddresses && settings.Any) return;
+            if (hasTailnet || settings.Any) settings.Tailnet = Tailnet.IsChecked == true;
+            settings.Any = false;
+            settings.Lan = Lan.IsChecked == true;
+            settings.Wan = Wan.IsChecked == true;
+            settings.Custom = Custom.IsChecked == true;
+        }
         ShowSharing();
         var ips = CustomAddresses.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         // Normalize IPv6 for comparison with the OS interface list. Never
@@ -699,23 +711,18 @@ public partial class MainWindow : Window
         if (server.Running) server.UpdateSharing(Sharing);
     }
 
-    private WrapPanel NetworkActions(object sender) => sender == Pair ? TailnetActions : (WrapPanel)((Button)sender).Parent;
-    private string NetworkAddress(object sender) => NetworkActions(sender).Tag as string ?? "";
-    private void CopyNetwork(object sender, RoutedEventArgs e) => Clipboard.SetText(NetworkAddress(sender));
+    private void CopyNetwork(object sender, RoutedEventArgs e) => Clipboard.SetText((string)((Button)sender).DataContext);
 
     private void ShowPairingCode(object sender, RoutedEventArgs e)
     {
-        if (!Uri.TryCreate(NetworkAddress(sender), UriKind.Absolute, out var url)) return;
-        var link = $"archivebox://connect?server={Uri.EscapeDataString(url.AbsoluteUri)}";
-        // Only a deliberate pairing action reveals the key. Keep the QR in
-        // memory, out of the clipboard, Bonjour, WebView and log files.
-        if (sender == Pair)
+        if (sharedUrls.Length == 0) return;
+        byte[] bytes;
+        try { bytes = Account.PairingCode(sharedUrls); }
+        catch (QRCoder.Exceptions.DataTooLongException)
         {
-            if (!UsingLocal || settings.LocalKey == "") return;
-            var key = ArchiveBox.Preferences.Reveal(settings.LocalKey, settings.DirectoryPath);
-            link += "&api_key=" + Uri.EscapeDataString(key);
+            NetworkStatus.Text = "Too many addresses for a QR code.";
+            return;
         }
-        var bytes = QRCoder.PngByteQRCodeHelper.GetQRCode(link, QRCoder.QRCodeGenerator.ECCLevel.M, 7);
         using var stream = new MemoryStream(bytes);
         var code = new System.Windows.Media.Imaging.BitmapImage();
         code.BeginInit();
@@ -724,26 +731,20 @@ public partial class MainWindow : Window
         code.EndInit();
         var image = new Image {Source=code, Width=300, Height=300};
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
-        var title = sender == Pair ? "QR code with API key" : "Guest QR code";
+        const string title = "ArchiveBox QR code";
         AutomationProperties.SetName(image, title);
-        if (sender != Pair) AutomationProperties.SetAutomationId(image, "GuestQRImage");
+        AutomationProperties.SetAutomationId(image, "GuestQRImage");
         var content = new StackPanel();
         content.Children.Add(image);
         content.Children.Add(new TextBlock { Text="Scan with your phone’s camera to connect.", HorizontalAlignment=HorizontalAlignment.Center, Margin=new Thickness(12,0,12,6) });
-        content.Children.Add(new TextBlock { Text=url.AbsoluteUri, HorizontalAlignment=HorizontalAlignment.Center, Margin=new Thickness(0,0,0,12) });
         var dialog = new Window {Owner=this, Title=title, Content=content,
             WindowStartupLocation=WindowStartupLocation.CenterOwner, SizeToContent=SizeToContent.WidthAndHeight,
             ResizeMode=ResizeMode.NoResize};
         dialog.PreviewKeyDown += (_, keyEvent) => { if (keyEvent.Key == Key.Escape) dialog.Close(); };
-        // The address is useful only while this exact listener is active.
-        var actions = NetworkActions(sender);
-        void Hide(object control, DependencyPropertyChangedEventArgs change)
-        {
-            if (!actions.IsVisible) dialog.Close();
-        }
-        actions.IsVisibleChanged += Hide;
+        // Never leave a stale code visible after an interface disappears.
+        pairingDialog = dialog;
         try { dialog.ShowDialog(); }
-        finally { actions.IsVisibleChanged -= Hide; }
+        finally { pairingDialog = null; }
     }
 
     private void Export(object sender, RoutedEventArgs e)

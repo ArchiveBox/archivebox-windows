@@ -82,7 +82,8 @@ async function boot({directory, username = '', password = '', sharing:requested 
     await mkdir(join(data, 'archive'), {recursive:true});
     await mkdir(join(data, '.export'), {recursive:true});
     await new Promise((resolve, reject) => listener.once('error', reject).listen(0, '127.0.0.1', resolve));
-    const origin = 'http://127.0.0.1:' + listener.address().port;
+    const origin = 'http://archivebox.localhost:' + listener.address().port;
+    const loopback = 'http://127.0.0.1:' + listener.address().port;
     options = requested;
     const interfaces = await networkDevices();
     const hosts = interfaces.hosts.join(',');
@@ -124,7 +125,7 @@ async function boot({directory, username = '', password = '', sharing:requested 
     const deadline = Date.now() + 240000;
     while (!stopping && Date.now() < deadline) {
         try {
-            const response = await fetch(origin + '/health/', {headers:{Connection:'close'}, redirect:'error', signal: AbortSignal.timeout(5000)});
+            const response = await fetch(loopback + '/health/', {headers:{Connection:'close'}, redirect:'error', signal: AbortSignal.timeout(5000)});
             if (response.ok && await response.text() === 'OK') {
                 await vm?.sync();
                 if (stopping) return;

@@ -1,0 +1,23 @@
+.github/windows.ps1
+  s_557010352b5004::t_61583797881f5a 53-55
+Account.cs
+  s_557010352b5004::t_561ea68400ed1e 54-61,64-71
+Scan.cs
+  s_557010352b5004::t_b3390ebabf3677 3,64-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "219a334f63b95bae0ca119ec7c35c56f4e61e277",
+  "prompts": {},
+  "sessions": {
+    "s_557010352b5004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272de-befb-7641-b94a-9064172da766",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

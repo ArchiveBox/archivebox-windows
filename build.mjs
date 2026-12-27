@@ -8,8 +8,8 @@ import { join } from 'node:path';
 
 const architecture = process.argv[2] ?? 'x64';
 const nodeHash = {
-    x64: '119d6fa70e6ae1b15b90688ab6bcc8e3a2819acea021af196895cab1843645af',
-    arm64: '4d817169241b9b37ec5b88617dcfed6a8f8f8640c57eaf15b54c3b8b118e9be4'
+    x64: 'b1ace379282a421fdd144e7b4b6870bec23daba268f8919e3405b307d7c5500e',
+    arm64: '149eaec8839d431e279706dd85edb1d3405571a1f70b40cea217ee6500929ba4'
 }[architecture];
 if (!nodeHash) throw Error('Choose x64 or arm64.');
 const out = join('dist', 'win-' + architecture);
@@ -47,9 +47,9 @@ for (const [path, entry] of Object.entries(lock.packages)) {
     if (path && !entry.dev) await cp(path, join(out,path), {recursive:true});
 }
 await cp('LICENSE',join(out,'LICENSE'));
-await bundle('node.exe','https://nodejs.org/dist/v26.5.0/win-' + architecture + '/node.exe',nodeHash);
-await bundle('NODE-LICENSE.txt','https://raw.githubusercontent.com/nodejs/node/v26.5.0/LICENSE',
-    '148eacf7863ef4329224a29398623077200a27194aa075569faf4a0a85566ca5');
+await bundle('node.exe','https://nodejs.org/dist/v26.15.1/win-' + architecture + '/node.exe',nodeHash);
+await bundle('NODE-LICENSE.txt','https://raw.githubusercontent.com/nodejs/node/v26.15.1/LICENSE',
+    '1566d3e45ef9276ddbf693d9eb7e4fa60d25261c13f9feebb800158294d88cc8');
 
 // CI transfers the exact disk built from the promoted dev manifest. A
 // local build can reuse a verified main run without a Docker installation.

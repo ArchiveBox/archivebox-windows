@@ -10,8 +10,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="QRCoder" Version="1.9.0" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="QRCoder" Version="1.10.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <Resource Include="ArchiveBox.png"/>
     <Content Include="server.mjs;wsl.mjs;guest.mjs;archive.mjs;tailnet.mjs;setup.sh;desktop.sh;index.sh;embedded.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

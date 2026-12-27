@@ -1,0 +1,39 @@
+.github/workflows/windows.yml
+  s_557010352b5004::t_0d5ba6b40f5765 123,345
+Account.cs
+  s_557010352b5004::t_60ac089e22e95e 2,4-5,24-27,41-49,51-63,90-139
+ArchiveBox.csproj
+  s_557010352b5004::t_79bee164a5a7d0 16-17
+MainWindow.xaml
+  s_557010352b5004::t_fe3a1f4125c88e 220-221,281,284-290,294
+MainWindow.xaml.cs
+  s_557010352b5004::t_8524d5e30a892c 3,54,146-179,182,197,199,201,203,212,342,384,387,390-409,412,420,422-423,428,431-432,442,445,451,460,469-475,478,481-489,517,530-532,549-553,589,599-634,636,685-690,707-711,796-826,934,965-967
+Scan.cs
+  s_557010352b5004::t_5cd03a789dab8c 1-72
+package-lock.json
+  s_557010352b5004::t_ed7eef472f94e7 9,32-37
+package.json
+  s_557010352b5004::t_1a7835c4083eb6 6
+scanner/index.html
+  s_557010352b5004::t_70c423b97dbf1a 1-13
+scanner/scan.js
+  s_557010352b5004::t_5a98e236da1413 1-39
+tailnet.mjs
+  s_557010352b5004::t_9cb445366dd5d1 5,107-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "703cf447f802dd061a63e9b7392f754076c980bf",
+  "prompts": {},
+  "sessions": {
+    "s_557010352b5004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272de-befb-7641-b94a-9064172da766",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

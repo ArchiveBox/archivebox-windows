@@ -1,0 +1,33 @@
+.github/windows.ps1
+  s_557010352b5004::t_32fef519626125 308-314
+Account.cs
+  s_557010352b5004::t_d74e494e8e6da6 23-27
+LocalServer.cs
+  s_557010352b5004::t_fabea3bd4979f0 18,22,28-29,32-51,55,96
+MainWindow.xaml
+  s_557010352b5004::t_b26cf7206ff64b 240-255,258-259,261-266,268-278
+MainWindow.xaml.cs
+  s_557010352b5004::t_3a869d99d21fe6 55-62,326-327,342-343,374,610-673,676-685,687-688,691-693,697-698,701-706,714-723,727-735
+server.mjs
+  s_557010352b5004::t_607e5e80bb7977 13,17,78,86-88,140-141,200,233-235
+tailnet.mjs
+  s_557010352b5004::t_403f377fe0ba47 3,30-115,117-119,122,124,126-130,132-151,153,155,158-161,165-167,179-180,182-185,187-192,194-196,200-262
+wsl.sh
+  s_557010352b5004::t_b9b17b5d63975d 65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dbef8367bdc9544943b1a35d9de1a3be069ceb04",
+  "prompts": {},
+  "sessions": {
+    "s_557010352b5004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272de-befb-7641-b94a-9064172da766",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

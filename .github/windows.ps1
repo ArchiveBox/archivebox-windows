@@ -50,7 +50,9 @@ function Invoke-Control($id) {
 function Save-Screen($name) {
     # Track physical pages separately from Windows commit charge. Reserving
     # the guest address space and touching those pages have different costs.
-    $vm = Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$PWD\dist\win-x64\node.exe" }
+    # Opening Settings can also start a short-lived network status process.
+    $vm = Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$PWD\dist\win-x64\node.exe" } |
+        Sort-Object WorkingSet64 -Descending | Select-Object -First 1
     if ($vm) {
         Write-Host ("$name VM working set {0:N0} MiB, peak {1:N0} MiB, private {2:N0} MiB" -f ($vm.WorkingSet64/1MB), ($vm.PeakWorkingSet64/1MB), ($vm.PrivateMemorySize64/1MB))
     }

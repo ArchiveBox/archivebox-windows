@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -60,6 +61,14 @@ public partial class MainWindow
         try
         {
             var addresses = Account.PairingAddresses(link);
+            var existing = settings.MatchServer(addresses);
+            if (existing != null && existing.Any(settings.RemoteKeys.ContainsKey))
+            {
+                var additions = addresses.Except(existing).ToArray();
+                if (additions.Length > 0 && MessageBox.Show(this,
+                    $"Add these addresses to {existing.MinBy(a => a.Length)}?\n\n" + string.Join("\n", additions),
+                    "Update saved server", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            }
             settings.Remember(addresses);
             settings.Save();
             KeyBox.Clear();

@@ -51,14 +51,24 @@ internal sealed class Preferences
 
     public string[]? FindServer(string address) => RemoteServers.FirstOrDefault(group => group.Contains(address));
 
+    public string[]? MatchServer(string[] addresses)
+    {
+        // One rescan can extend one server, never merge independent ones.
+        var matches = RemoteServers.Where(group => group.Intersect(addresses).Any()).Take(2).ToArray();
+        if (matches.Length > 1) throw new ArgumentException("These addresses belong to different saved servers.");
+        return matches.FirstOrDefault();
+    }
+
     public void Remember(string[] addresses)
     {
-        // A second QR code can name an existing server. Never let a partial
-        // overlap silently extend a saved server to a new host.
-        if (RemoteServers.Any(group => group.ToHashSet().SetEquals(addresses))) return;
-        if (addresses.Any(address => FindServer(address) != null))
-            throw new ArgumentException("An address is already saved for another server.");
-        RemoteServers.Add(addresses);
+        var existing = MatchServer(addresses);
+        if (existing == null) RemoteServers.Add(addresses);
+        else
+        {
+            // A radio can be offline when the code was created. Keep prior
+            // routes, and keep each protected key bound to its exact origin.
+            RemoteServers[RemoteServers.IndexOf(existing)] = existing.Union(addresses).ToArray();
+        }
     }
 
     public void Save()

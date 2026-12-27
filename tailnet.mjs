@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { BlockList, createServer, isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { networkInterfaces } from 'node:os';
 import multicastDNS from 'multicast-dns';
 
@@ -103,9 +104,54 @@ export async function networkDevices() {
     return {devices, hosts:[...hosts]};
 }
 
-if (import.meta.main && process.argv[2] === 'status') {
-    const {devices} = await networkDevices();
-    console.log(JSON.stringify(devices));
+// A health response identifies ArchiveBox without generating the full
+// OpenAPI schema in a guest VM or passing credentials to a nearby server.
+async function discover(address) {
+    const candidates = new Map();
+    async function verify(url) {
+        const result = await fetch(new URL('/health/',url), {redirect:'error',signal:AbortSignal.timeout(3000)});
+        await result.body?.cancel();
+        return result.ok && result.headers.get('X-ArchiveBox-Health') === 'OK' ? url : null;
+    }
+    function check(url) {
+        if (!candidates.has(url) && candidates.size < 32) candidates.set(url, verify(url).catch(() => null));
+    }
+    if (address) check(address);
+    const service = '_archivebox._tcp.local';
+    // A PC with Wi-Fi, Ethernet and a VPN has several possible multicast
+    // routes. Query each attached private network over its own adapter.
+    const sockets = [];
+    for (const {address:ip, internal} of Object.values(networkInterfaces()).flat()) {
+        if (internal || !isIPv4(ip) || (!privateIPs.check(ip) && !addresses.check(ip))) continue;
+        const dns = multicastDNS({interface:ip, bind:'0.0.0.0'});
+        sockets.push(dns);
+        // Only contact the sender. Arbitrary hosts in TXT and SRV records
+        // have not necessarily offered an ArchiveBox service.
+        dns.on('response', ({answers, additionals}, sender) => {
+            if (!privateIPs.check(sender.address) && !addresses.check(sender.address)) return;
+            for (const record of [...answers, ...additionals]) {
+                if (record.type === 'SRV' && record.ttl && record.data.port &&
+                    record.name.toLowerCase().endsWith('.' + service))
+                    check('http://' + sender.address + ':' + record.data.port + '/');
+            }
+        });
+        dns.on('error', () => dns.destroy());
+        dns.on('ready', () => dns.query(service, 'PTR'));
+    }
+    if (sockets.length) await delay(1800);
+    for (const dns of sockets) dns.destroy();
+    return (await Promise.all(candidates.values())).filter(Boolean);
+}
+
+// Run separately from the VM so remote connections also work on a PC
+// that has never started a local server.
+if (import.meta.main) {
+    const [, , command, address] = process.argv;
+    if (command === 'discover') console.log(JSON.stringify(await discover(address)));
+    if (command === 'status') {
+        const {devices} = await networkDevices();
+        console.log(JSON.stringify(devices));
+    }
 }
 
 // Pin both the group membership and outgoing multicast to this interface.

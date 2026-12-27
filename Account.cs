@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -18,7 +21,10 @@ internal sealed class Preferences
     public string DirectoryPath { get; set; } = Path.Combine(Root, "Server");
     public string Address { get; set; } = "";
     public string LocalKey { get; set; } = "";
-    public string RemoteKey { get; set; } = "";
+    public List<string[]> RemoteServers { get; set; } = new();
+    public Dictionary<string, string> RemoteKeys { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? RemoteKey { get; set; }
     public string OpenOnLaunch { get; set; } = "";
     public bool Any { get; set; }
     public bool Tailnet { get; set; } = true;
@@ -32,8 +38,29 @@ internal sealed class Preferences
     public static Preferences Load()
     {
         Directory.CreateDirectory(Root);
-        return File.Exists(FileName) ? JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FileName))! : new();
+        if (!File.Exists(FileName)) return new();
+        var settings = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FileName))!;
+        // The previous single key was already protected with this exact origin.
+        if (settings.RemoteKey is { Length: > 0 } && settings.Address != "")
+            settings.RemoteKeys.TryAdd(settings.Address, settings.RemoteKey);
+        settings.RemoteKey = null;
+        foreach (var address in settings.RemoteKeys.Keys)
+            if (settings.FindServer(address) == null) settings.RemoteServers.Add([address]);
+        return settings;
     }
+
+    public string[]? FindServer(string address) => RemoteServers.FirstOrDefault(group => group.Contains(address));
+
+    public void Remember(string[] addresses)
+    {
+        // A second QR code can name an existing server. Never let a partial
+        // overlap silently extend a saved server to a new host.
+        if (RemoteServers.Any(group => group.ToHashSet().SetEquals(addresses))) return;
+        if (addresses.Any(address => FindServer(address) != null))
+            throw new ArgumentException("An address is already saved for another server.");
+        RemoteServers.Add(addresses);
+    }
+
     public void Save()
     {
         File.WriteAllText(FileName + ".new", JsonSerializer.Serialize(this));
@@ -59,6 +86,56 @@ internal record Account(Uri Origin, Uri Admin, string Name, string Value, bool S
     {
         var link = "archivebox://connect?server=" + string.Join("&server=", Array.ConvertAll(urls, Uri.EscapeDataString));
         return QRCoder.PngByteQRCodeHelper.GetQRCode(link, QRCoder.QRCodeGenerator.ECCLevel.M, 7);
+    }
+
+    public static string[] PairingAddresses(string code)
+    {
+        if (!Uri.TryCreate(code, UriKind.Absolute, out var link) || link.Scheme != "archivebox" ||
+            link.Authority != "connect" || link.UserInfo != "" || link.AbsolutePath is not ("" or "/") || link.Fragment != "")
+            throw new ArgumentException("Scan an ArchiveBox server QR code.");
+        var query = System.Web.HttpUtility.ParseQueryString(link.Query);
+        if (query.Count != 1 || query.GetValues("server") is not { Length: > 0 } servers)
+            throw new ArgumentException("Expected a server address.");
+        var addresses = servers.Select(value => Server(value).AbsoluteUri).Distinct().ToArray();
+        if (addresses.Any(address => new Uri(address).IsLoopback || new Uri(address).Host.EndsWith(".localhost")))
+            throw new ArgumentException("Scan an address available on the network.");
+        return addresses;
+    }
+
+    // Probe without credentials. Stop at the first reachable address and
+    // never resend an interrupted login, form submission or capture request.
+    public static async Task<Uri> Reachable(IEnumerable<string> addresses, Uri? current = null)
+    {
+        async Task<Uri?> Check(string address, CancellationToken token)
+        {
+            try
+            {
+                var origin = Server(address);
+                using var result = await Http.GetAsync(new Uri(origin, "health/"), HttpCompletionOption.ResponseHeadersRead, token);
+                return result.IsSuccessStatusCode && result.Headers.TryGetValues("X-ArchiveBox-Health", out var values)
+                    && values.Contains("OK") ? origin : null;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return null; }
+        }
+        if (current != null)
+        {
+            // A timeout must not cancel the remaining addresses.
+            using var first = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            if (await Check(current.AbsoluteUri, first.Token) != null) return current;
+        }
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        var checks = addresses.Where(url => url != current?.AbsoluteUri).Select(url => Check(url, cancel.Token)).ToList();
+        while (checks.Count > 0)
+        {
+            var ready = await Task.WhenAny(checks);
+            checks.Remove(ready);
+            if (await ready is { } origin)
+            {
+                cancel.Cancel();
+                return origin;
+            }
+        }
+        throw new HttpRequestException("Could not reach this ArchiveBox server.");
     }
 
     public static Uri Server(string input)

@@ -217,6 +217,8 @@
                     </StackPanel>
                     <StackPanel x:Name="Options">
                         <Button x:Name="BackToSetup" Click="ShowSetup" Content="Back to setup" HorizontalAlignment="Left" Margin="0,0,0,12"/>
+                        <ComboBox x:Name="SavedServers" AutomationProperties.Name="Saved servers" HorizontalAlignment="Left"
+                                  MinWidth="220" MaxWidth="540" Margin="0,0,0,10" Visibility="Collapsed"/>
                         <WrapPanel Margin="0,2,0,16">
                             <RadioButton x:Name="LocalChoice" GroupName="Server" IsChecked="True" Click="SelectServer" Content="Run Server Locally" Margin="0,0,22,0"/>
                             <RadioButton x:Name="RemoteChoice" GroupName="Server" Click="SelectServer" Content="Connect to remote server"/>
@@ -276,13 +278,20 @@
                         <Border x:Name="RemoteCard" Visibility="Collapsed" Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource Heading}" Text="Connect to existing server"/>
+                                <TextBlock Text="Scan the server’s QR code or enter its address. Choose Get Key to sign in." TextWrapping="Wrap" Margin="0,4,0,0"/>
                                 <Label Content="_Server address" Target="{Binding ElementName=Address}" Padding="0,12,0,4"/>
                                 <TextBox x:Name="Address" AutomationProperties.Name="Server address"/>
-                                <Label Content="API _key" Target="{Binding ElementName=KeyBox}" Padding="0,12,0,4"/>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button x:Name="Scan" Content="Scan QR code" Click="ScanCode" Margin="0,0,10,0"/>
+                                    <Button x:Name="Discover" Content="Find ArchiveBox servers" Click="FindServers" Margin="0,0,10,0"/>
+                                    <TextBlock x:Name="DiscoveryStatus" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                                </WrapPanel>
+                                <WrapPanel x:Name="Servers"/>
+                                <Label Content="API _key (optional)" Target="{Binding ElementName=KeyBox}" Padding="0,12,0,4"/>
                                 <PasswordBox x:Name="KeyBox" AutomationProperties.Name="API key"/>
                                 <WrapPanel Margin="0,15,0,0">
                                     <Button Style="{DynamicResource AccentButtonStyle}" Content="Connect" Click="ConnectRemote" Margin="0,0,8,0"/>
-                                    <Button Content="Get Key" Click="RemoteLogin" Margin="0,0,8,0"/>
+                                    <Button x:Name="GetKey" Content="Get Key" Click="RemoteLogin" Margin="0,0,8,0"/>
 
                                 </WrapPanel>
                             </StackPanel>

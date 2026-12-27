@@ -13,6 +13,8 @@
     <PackageReference Include="QRCoder" Version="1.10.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <Resource Include="ArchiveBox.png"/>
+    <Content Include="scanner/index.html;scanner/scan.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="node_modules/jsqr/dist/jsQR.js" Condition="Exists('node_modules/jsqr/dist/jsQR.js')" Link="scanner/jsQR.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="server.mjs;wsl.mjs;guest.mjs;archive.mjs;tailnet.mjs;setup.sh;desktop.sh;index.sh;embedded.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -50,6 +51,7 @@ public partial class MainWindow : Window
         Layout.SizeChanged += (_,_) => FitSidebar();
         BuildNavigation();
         Address.Text = settings.Address;
+        Address.TextChanged += (_,_) => KeyBox.Clear();
         BackgroundMode.IsChecked = settings.Tray;
         CustomAddresses.Text = settings.CustomAddresses;
         ShowSharing();
@@ -141,8 +143,43 @@ public partial class MainWindow : Window
         Preferences.ScrollToTop();
     }
 
+    private void ShowSavedServers()
+    {
+        SavedServers.SelectionChanged -= SwitchServer;
+        SavedServers.Items.Clear();
+        void Add(string label, string? address)
+        {
+            var active = address == null ? UsingLocal : account != null && settings.FindServer(address)?.Contains(account.Origin.AbsoluteUri) == true;
+            var item = new ComboBoxItem { Content = label, Tag = address, IsEnabled = !active };
+            AutomationProperties.SetAutomationId(item, "Switch:" + (address ?? "Localhost"));
+            SavedServers.Items.Add(item);
+            if (active) SavedServers.SelectedItem = item;
+        }
+        if (!NewDisk || server.Running) Add("Localhost", null);
+        foreach (var group in settings.RemoteServers)
+            Add(group.MinBy(a => a.Length)!, group[0]);
+        if (SavedServers.SelectedItem == null)
+        {
+            SavedServers.Items.Insert(0, new ComboBoxItem {Content="Saved servers", IsEnabled=false});
+            SavedServers.SelectedIndex = 0;
+        }
+        SavedServers.Visibility = settings.RemoteServers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SavedServers.SelectionChanged += SwitchServer;
+    }
+
+    private async void SwitchServer(object sender, SelectionChangedEventArgs e)
+    {
+        if (SavedServers.SelectedItem is not ComboBoxItem { IsEnabled:true } item) return;
+        // Selecting a saved server must never submit a partly typed key.
+        KeyBox.Clear();
+        if (item.Tag is string address) Address.Text = address;
+        SelectMode(item.Tag == null);
+        await Connect(item.Tag == null);
+    }
+
     private void SelectMode(bool local)
     {
+        ShowSavedServers();
         SetupGuide.Visibility = Visibility.Collapsed;
         Options.Visibility = Visibility.Visible;
         LocalChoice.IsChecked = local;
@@ -157,13 +194,13 @@ public partial class MainWindow : Window
         Status.Text = "";
         if (sender == SetupRemote) Address.Focus();
     }
-    private void CopyAddress(object sender, RoutedEventArgs e)
+    private async void CopyAddress(object sender, RoutedEventArgs e)
     {
-        if (account != null) Clipboard.SetText(account.Origin.AbsoluteUri);
+        if (await Ready() && account != null) Clipboard.SetText(account.Origin.AbsoluteUri);
     }
-    private void OpenAddress(object sender, RoutedEventArgs e)
+    private async void OpenAddress(object sender, RoutedEventArgs e)
     {
-        if (account != null) Launch(account.Admin);
+        if (await Ready() && account != null) Launch(account.Admin);
     }
     private void OpenActivity(object sender, RoutedEventArgs e) => Navigate(Activity);
 
@@ -172,7 +209,7 @@ public partial class MainWindow : Window
         if (action != "open") ActivateTask(action);
         if (settings.OpenOnLaunch == "local" && !NewDisk && settings.LocalKey != "")
             await Connect(true);
-        else if (settings.OpenOnLaunch == "remote" && settings.RemoteKey != "")
+        else if (settings.OpenOnLaunch == "remote" && settings.FindServer(settings.Address) != null)
             await Connect(false);
     }
 
@@ -302,6 +339,7 @@ public partial class MainWindow : Window
         ConnectedCard.Visibility = account != null ? Visibility.Visible : Visibility.Collapsed;
         Identity.Text = account == null ? "" : Connection.Text + " · " + account.Username;
         CurrentAddress.Text = account?.Origin.AbsoluteUri ?? "";
+        AutomationProperties.SetHelpText(Connection, CurrentAddress.Text);
         ProgressPanel.IsEnabled = account != null;
         ExportIndex.Visibility = Stop.Visibility = server.Running ? Visibility.Visible : Visibility.Collapsed;
         Files.Visibility = Files.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
@@ -343,18 +381,35 @@ public partial class MainWindow : Window
         UpdateState();
     }
 
-    private async Task Connect(bool local, bool login = false)
+    private async Task Connect(bool local, bool login = false, Uri? selected = null)
     {
         if (busy) return;
+        var scope = settings.DirectoryPath;
         try
         {
-            Uri? origin = local ? null : Account.Server(Address.Text);
-            var scope = local ? settings.DirectoryPath : origin!.AbsoluteUri;
-            var saved = local ? settings.LocalKey : scope == settings.Address ? settings.RemoteKey : "";
-            var token = local ? "" : KeyBox.Password.Trim();
+            busy = true;
+            Status.Text = "Connecting…";
+            UpdateState();
+            Uri? origin = null;
+            var token = local || selected != null ? "" : KeyBox.Password.Trim();
+            if (!local)
+            {
+                origin = selected ?? RemoteServer();
+                // A typed token or an explicit login belongs to the address
+                // in the form. Never forward either to a different address.
+                if (selected == null && !login && token == "")
+                {
+                    var group = settings.FindServer(origin.AbsoluteUri) ?? [origin.AbsoluteUri];
+                    var signedIn = group.FirstOrDefault(settings.RemoteKeys.ContainsKey);
+                    if (group.Length > 1 || signedIn == null)
+                        origin = await Account.Reachable(group, signedIn == null ? null : new Uri(signedIn));
+                }
+                scope = origin.AbsoluteUri;
+            }
+            var saved = local ? settings.LocalKey : settings.RemoteKeys.GetValueOrDefault(scope, "");
             var username = "";
             var password = "";
-            if (login || (token == "" && saved == ""))
+            if (login || (local && saved == ""))
             {
                 var dialog = new Login(this, local && NewDisk, local ? "this PC" : origin!.Authority);
                 if (dialog.ShowDialog() != true) return;
@@ -362,22 +417,19 @@ public partial class MainWindow : Window
                 password = dialog.Password.Password;
                 dialog.Password.Clear();
             }
-            else if (token == "") token = ArchiveBox.Preferences.Reveal(saved, scope);
-            busy = true;
-            Status.Text = "Connecting…";
-            UpdateState();
+            else if (token == "" && saved != "") token = ArchiveBox.Preferences.Reveal(saved, scope);
             if (local) origin = await server.Start(settings.DirectoryPath,username,password,Sharing);
-            if (token == "") token = await Account.Login(origin!,username,password);
-            var next = await Account.Connect(origin!,token);
+            if ((local && token == "") || login) token = await Account.Login(origin!,username,password);
+            var next = token == "" ? new Account(origin!,origin!,"","",false,"Guest") : await Account.Connect(origin!,token);
             if (quitting) return;
             Disconnect();
             await CreateBrowser(next);
             account = next;
-            var secret = ArchiveBox.Preferences.Protect(token, scope);
-            if (local) settings.LocalKey = secret;
+            if (local) settings.LocalKey = ArchiveBox.Preferences.Protect(token, scope);
             else
             {
-                settings.RemoteKey = secret;
+                if (settings.FindServer(scope) == null) settings.Remember([scope]);
+                if (token != "") settings.RemoteKeys[scope] = ArchiveBox.Preferences.Protect(token, scope);
                 Address.Text = settings.Address = scope;
                 KeyBox.Clear();
             }
@@ -387,16 +439,16 @@ public partial class MainWindow : Window
             Connection.Text = "Connected";
             Dot.Fill = Brushes.ForestGreen;
             Status.Text = "";
-            Navigate(pending);
+            Navigate(token == "" && pending == Snapshots ? "public/" : pending);
             pending = Snapshots;
             timer.Start();
-            _ = Poll();
+            if (token != "") _ = Poll();
         }
         catch (Exception ex)
         {
             if (ex is InvalidOperationException && ex.Message == "Check your API key.")
             {
-                if (local) settings.LocalKey = ""; else settings.RemoteKey = "";
+                if (local) settings.LocalKey = ""; else settings.RemoteKeys.Remove(scope);
                 settings.Save();
             }
             ShowPreferences();
@@ -405,7 +457,7 @@ public partial class MainWindow : Window
         finally { busy = false; UpdateState(); }
     }
 
-    private async Task CreateBrowser(Account session)
+    private static async Task<CoreWebView2> StartBrowser(WebView2 view)
     {
         // InPrivate partitions are unique per connection. Reusing history or
         // cookies across two local loopback ports would mix administrator sessions.
@@ -414,19 +466,27 @@ public partial class MainWindow : Window
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.IsInPrivateModeEnabled = true;
         options.ProfileName = "ArchiveBox" + Guid.NewGuid().ToString("N");
+        await view.EnsureCoreWebView2Async(environment, options);
+        view.CoreWebView2.Settings.AreHostObjectsAllowed = false;
+        return view.CoreWebView2;
+    }
+
+    private async Task CreateBrowser(Account session)
+    {
         web = new WebView2();
         BrowserHost.Child = web;
-        await web.EnsureCoreWebView2Async(environment, options);
-        var core = web.CoreWebView2;
-        core.Settings.AreHostObjectsAllowed = false;
+        var core = await StartBrowser(web);
         core.Settings.IsWebMessageEnabled = false;
         core.Settings.UserAgent += " ArchiveBoxNative/Windows";
-        var manager = core.CookieManager;
-        var cookie = manager.CreateCookie(session.Name, session.Value, session.Admin.Host, "/");
-        cookie.IsHttpOnly = true;
-        cookie.IsSecure = session.Secure;
-        cookie.SameSite = CoreWebView2CookieSameSiteKind.Lax;
-        manager.AddOrUpdateCookie(cookie);
+        if (session.Name != "")
+        {
+            var manager = core.CookieManager;
+            var cookie = manager.CreateCookie(session.Name, session.Value, session.Admin.Host, "/");
+            cookie.IsHttpOnly = true;
+            cookie.IsSecure = session.Secure;
+            cookie.SameSite = CoreWebView2CookieSameSiteKind.Lax;
+            manager.AddOrUpdateCookie(cookie);
+        }
         bool Internal(Uri uri) => uri.UserInfo == "" &&
             (uri.GetLeftPart(UriPartial.Authority) == session.Admin.GetLeftPart(UriPartial.Authority) ||
              uri.GetLeftPart(UriPartial.Authority) == session.Origin.GetLeftPart(UriPartial.Authority));
@@ -454,7 +514,7 @@ public partial class MainWindow : Window
         // Register local preview reuse before the first snapshot loads.
         await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
         web.AllowExternalDrop = true;
-        core.NavigationCompleted += (_,e) => {
+        core.NavigationCompleted += async (_,e) => {
             if (web?.CoreWebView2 == core && navigation == e.NavigationId)
             {
                 navigation = null;
@@ -467,6 +527,9 @@ public partial class MainWindow : Window
             }
             if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && web?.CoreWebView2 == core)
             {
+                // A failed navigation may have submitted a form. Reconnect
+                // to the library without ever replaying the original request.
+                if (!await Ready() || web?.CoreWebView2 != core) return;
                 ShowPreferences();
                 Status.Text = "Could not load this page. " + e.WebErrorStatus;
             }
@@ -483,6 +546,11 @@ public partial class MainWindow : Window
         polling = true;
         try
         {
+            if (current.Name == "")
+            {
+                await Ready();
+                return;
+            }
             var start = Stopwatch.StartNew();
             var data = await current.Progress();
             if (account != current) return;
@@ -518,7 +586,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (account != current) return;
+            if (account != current || !await Ready()) return;
             Connection.Text = "Unavailable";
             Dot.Fill = Brushes.Firebrick;
             Latency.Text = "";
@@ -528,8 +596,44 @@ public partial class MainWindow : Window
         finally { polling = false; }
     }
 
-    private void Navigate(string path)
+    // The tray, jump list, clipboard, drop and sidebar routes all end up
+    // here. Keep one active origin until it becomes unreachable. New browser
+    // profiles prevent cookies, form history and credentials crossing hosts.
+    private async Task<bool> Ready(string path = Snapshots)
     {
+        if (busy || account is not { } current || UsingLocal ||
+            settings.FindServer(current.Origin.AbsoluteUri) is not { Length: > 1 } group) return true;
+        try
+        {
+            var next = await Account.Reachable(group, current.Origin);
+            if (busy || current != account) return false;
+            if (next == current.Origin)
+            {
+                if (current.Name == "")
+                {
+                    Connection.Text = "Connected";
+                    Dot.Fill = Brushes.ForestGreen;
+                }
+                return true;
+            }
+            pending = path;
+            await Connect(false, selected:next);
+        }
+        catch (System.Net.Http.HttpRequestException ex)
+        {
+            if (account == current)
+            {
+                Status.Text = ex.Message;
+                Connection.Text = "Unavailable";
+                Dot.Fill = Brushes.Firebrick;
+            }
+        }
+        return false;
+    }
+
+    private async void Navigate(string path)
+    {
+        if (!await Ready(path)) return;
         if (account == null || web?.CoreWebView2 == null)
         {
             pending = path;
@@ -578,7 +682,12 @@ public partial class MainWindow : Window
         SelectMode(true);
         if (UsingLocal) Navigate(Snapshots); else await Connect(true);
     }
-    private async void ConnectRemote(object sender, RoutedEventArgs e) => await Connect(false);
+    private async void ConnectRemote(object sender, RoutedEventArgs e)
+    {
+        if (Address.Text.Trim().StartsWith("archivebox://", StringComparison.OrdinalIgnoreCase))
+            await AddServer(Address.Text.Trim());
+        else await Connect(false);
+    }
     private async void RemoteLogin(object sender, RoutedEventArgs e) => await Connect(false, true);
     private async void StopLocal(object sender, RoutedEventArgs e)
     {
@@ -595,7 +704,11 @@ public partial class MainWindow : Window
     private void SignOut(object sender, RoutedEventArgs e)
     {
         if (settings.OpenOnLaunch == "local") settings.LocalKey = "";
-        else settings.RemoteKey = "";
+        else if (settings.OpenOnLaunch == "remote" && settings.FindServer(settings.Address) is { } group)
+        {
+            foreach (var address in group) settings.RemoteKeys.Remove(address);
+            settings.RemoteServers.Remove(group);
+        }
         settings.OpenOnLaunch = "";
         settings.Save();
         KeyBox.Clear();
@@ -679,6 +792,37 @@ public partial class MainWindow : Window
     }
 
     private void TailscaleGuide(object sender, RoutedEventArgs e) => Launch(new Uri("https://tailscale.com/docs/install/windows"));
+
+    private Uri RemoteServer()
+    {
+        var input = Address.Text.Trim();
+        if (input.Length > 0 && !input.Contains("://"))
+            input = "http://" + input + (input.Contains(':') ? "" : ":5797");
+        return Account.Server(input);
+    }
+
+    private async void FindServers(object sender, RoutedEventArgs e)
+    {
+        Discover.IsEnabled = false;
+        DiscoveryStatus.Text = "Looking for servers…";
+        Servers.Children.Clear();
+        try
+        {
+            // A remote tailnet host can be entered by its MagicDNS name.
+            var address = string.IsNullOrWhiteSpace(Address.Text) ? "" : RemoteServer().AbsoluteUri;
+            var result = await LocalServer.Network("discover", address);
+            foreach (var item in result.EnumerateArray())
+            {
+                var url = Account.Server(item.GetString()!).AbsoluteUri;
+                var button = new Button { Content=url, Margin=new Thickness(0,6,8,0) };
+                button.Click += (_,_) => { Address.Text = url; KeyBox.Focus(); };
+                Servers.Children.Add(button);
+            }
+            DiscoveryStatus.Text = Servers.Children.Count == 0 ? "Enter a server address or Tailscale name." : "Choose a server.";
+        }
+        catch (Exception error) { DiscoveryStatus.Text = error.Message; }
+        finally { Discover.IsEnabled = true; }
+    }
 
     private void ApplyAddresses(object sender, KeyEventArgs e)
     {
@@ -787,7 +931,7 @@ public partial class MainWindow : Window
         if (uri.Scheme is "https" or "http" && uri.Host != "" && uri.UserInfo == "")
             Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});
     }
-    private void OpenPage(object sender, RoutedEventArgs e) { if (web?.Source != null) Launch(web.Source); }
+    private async void OpenPage(object sender, RoutedEventArgs e) { if (await Ready() && web?.Source != null) Launch(web.Source); }
     private void Settings(object sender, RoutedEventArgs e) => ShowPreferences();
     private void AddPage(object sender, RoutedEventArgs e) => Navigate("add/");
     private void Toggle(object sender, RoutedEventArgs e)
@@ -818,9 +962,9 @@ public partial class MainWindow : Window
         settings.SidebarWidth = SidebarColumn.Width.Value;
         settings.Save();
     }
-    private void GoBack(object sender, RoutedEventArgs e) { if (Back.IsEnabled) web!.GoBack(); }
-    private void GoForward(object sender, RoutedEventArgs e) { if (Forward.IsEnabled) web!.GoForward(); }
-    private void Reload(object sender, RoutedEventArgs e) { if (Refresh.IsEnabled) web!.Reload(); }
+    private async void GoBack(object sender, RoutedEventArgs e) { if (await Ready() && Back.IsEnabled) web!.GoBack(); }
+    private async void GoForward(object sender, RoutedEventArgs e) { if (await Ready() && Forward.IsEnabled) web!.GoForward(); }
+    private async void Reload(object sender, RoutedEventArgs e) { if (await Ready() && Refresh.IsEnabled) web!.Reload(); }
     private void SearchKey(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;

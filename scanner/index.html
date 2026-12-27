@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src blob:">
+<title>Scan QR code</title>
+<style>
+  body { margin: 0; background: #191919; color: white; font: 16px 'Segoe UI', sans-serif; }
+  video { width: 100vw; height: 100vh; object-fit: contain; }
+  p { position: fixed; inset: auto 0 0; background: #000b; text-align: center; margin: 0; padding: 12px; }
+</style>
+<video autoplay muted playsinline></video>
+<p role="status">Point your camera at the ArchiveBox QR code.</p>
+<script src="jsQR.js"></script>
+<script src="scan.js"></script>

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "jsqr": "1.4.0",
     "multicast-dns": "7.2.5",
     "unkernel": "0.3.0-261211-8c60aa6"
   }

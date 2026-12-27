@@ -1,0 +1,23 @@
+.github/workflows/windows.yml
+  s_557010352b5004::t_7a6954766d4307 116
+ArchiveBox.csproj
+  s_557010352b5004::t_b09d1eea6a51a4 13-14
+build.mjs
+  s_557010352b5004::t_06677d383d3da6 11-12,50-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6b9d0c2f404705df7eb8ecb4977491ffcdda123c",
+  "prompts": {},
+  "sessions": {
+    "s_557010352b5004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272de-befb-7641-b94a-9064172da766",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

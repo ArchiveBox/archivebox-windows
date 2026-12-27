@@ -238,6 +238,7 @@
                                 </WrapPanel>
                                 <TextBlock x:Name="ExportState" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" FontSize="12" Margin="0,6,0,0"/>
                                 <WrapPanel Margin="0,8,0,4">
+                                    <CheckBox x:Name="Any" Content="Any" ToolTip="All IPv4 and IPv6 interfaces" Click="SetSharing" Margin="0,0,12,4" VerticalAlignment="Center"/>
                                     <CheckBox x:Name="Tailnet" Content="Tailnet" Click="SetSharing" IsEnabled="False" Margin="0,0,12,4" VerticalAlignment="Center"/>
                                     <Button x:Name="Guide" Content="Tailscale setup guide" Click="TailscaleGuide" Margin="0,0,12,4"/>
                                     <Button x:Name="TailscaleApp" Content="Open Tailscale" Click="OpenTailscale" Visibility="Collapsed" Margin="0,0,12,4"/>

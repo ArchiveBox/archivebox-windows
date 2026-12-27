@@ -51,12 +51,13 @@ public partial class MainWindow : Window
         BuildNavigation();
         Address.Text = settings.Address;
         BackgroundMode.IsChecked = settings.Tray;
+        Any.IsChecked = settings.Any;
         Tailnet.IsChecked = settings.Tailnet;
         Lan.IsChecked = settings.Lan;
         Wan.IsChecked = settings.Wan;
         Custom.IsChecked = settings.Custom;
         CustomAddresses.Text = settings.CustomAddresses;
-        CustomSettings.Visibility = settings.Custom ? Visibility.Visible : Visibility.Collapsed;
+        ShowSharing();
         // Coming back from the installer or signing in changes the available adapters.
         Activated += (_,_) => RefreshNetwork();
         Options.IsVisibleChanged += (_,_) => RefreshNetwork();
@@ -608,9 +609,17 @@ public partial class MainWindow : Window
         Disconnect();
     }
     private static readonly string TailscaleFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Tailscale");
-    private bool refreshing;
+    private bool refreshing, hasTailnet;
+    private void ShowSharing()
+    {
+        // Preserve the selected interfaces while Any overrides them.
+        Tailnet.IsEnabled = hasTailnet && !settings.Any;
+        Lan.IsEnabled = Wan.IsEnabled = Custom.IsEnabled = !settings.Any;
+        CustomSettings.Visibility = settings.Custom && !settings.Any ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private object Sharing => new {
-        tailnet = settings.Tailnet, lan = settings.Lan, wan = settings.Wan,
+        any = settings.Any, tailnet = settings.Tailnet, lan = settings.Lan, wan = settings.Wan,
         custom = settings.Custom ? settings.CustomAddresses : ""
     };
 
@@ -638,9 +647,10 @@ public partial class MainWindow : Window
             var result = await LocalServer.Network("status");
             var devices = result.EnumerateArray();
             bool Available(string name) => devices.Any(i => i.GetProperty("network").GetString() == name);
-            Tailnet.IsEnabled = Available("tailnet");
-            Guide.Visibility = Tailnet.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
-            TailscaleApp.Visibility = !Tailnet.IsEnabled && File.Exists(Path.Combine(TailscaleFolder, "tailscale-ipn.exe"))
+            hasTailnet = Available("tailnet");
+            ShowSharing();
+            Guide.Visibility = hasTailnet ? Visibility.Collapsed : Visibility.Visible;
+            TailscaleApp.Visibility = !hasTailnet && File.Exists(Path.Combine(TailscaleFolder, "tailscale-ipn.exe"))
                 ? Visibility.Visible : Visibility.Collapsed;
             Lan.Visibility = Available("lan") ? Visibility.Visible : Visibility.Collapsed;
             Wan.Visibility = Available("wan") ? Visibility.Visible : Visibility.Collapsed;
@@ -672,11 +682,12 @@ public partial class MainWindow : Window
 
     private void SetSharing(object sender, RoutedEventArgs e)
     {
+        settings.Any = Any.IsChecked == true;
         settings.Tailnet = Tailnet.IsChecked == true;
         settings.Lan = Lan.IsChecked == true;
         settings.Wan = Wan.IsChecked == true;
         settings.Custom = Custom.IsChecked == true;
-        CustomSettings.Visibility = settings.Custom ? Visibility.Visible : Visibility.Collapsed;
+        ShowSharing();
         var ips = CustomAddresses.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         // Normalize IPv6 for comparison with the OS interface list. Never
         // convert a wildcard into a listener on all current and future NICs.

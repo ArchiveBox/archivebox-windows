@@ -90,7 +90,7 @@ export async function networkDevices() {
             const lan = !internal && isIPv4(ip) && privateIPs.check(ip) && (!profiles || nic?.private);
             const wan = !internal && nic?.open && nic[family(ip)] && publicAddress(ip);
             const network = ip === tailnet?.ip ? 'tailnet' : lan ? 'lan' : wan ? 'wan' : 'custom';
-            devices.push({name, ip, cidr, index, network});
+            devices.push({name, ip, cidr, index, internal, network});
         }
     }
     // Django compares bracketed IPv6 literals, while ArchiveBox also
@@ -192,7 +192,7 @@ function shareNetwork(device, forward, changed) {
                 throw Error('ArchiveBox API returned HTTP ' + result.status);
             if (closed) return;
             changed(url);
-            if (network !== 'wan' && !publicAddress(ip)) withdraw = advertise(device, url, message => changed(url, message));
+            if (!device.internal && network !== 'wan' && !publicAddress(ip)) withdraw = advertise(device, url, message => changed(url, message));
         } catch (error) { failed(error); }
     });
     return close;
@@ -214,12 +214,12 @@ export function shareNetworks(initial, forward, report) {
     function update(next) {
         if (closed) return;
         settings = next;
-        const custom = new Set((settings.custom || '').split(',').map(ip => ip.trim()).filter(Boolean));
+        const custom = new Set((settings.any ? '' : settings.custom || '').split(',').map(ip => ip.trim()).filter(Boolean));
         const selected = new Map();
         for (const device of current) {
             const {ip, network} = device;
             const explicit = custom.delete(ip);
-            if (!(network !== 'custom' && settings[network]) && !explicit) continue;
+            if (!settings.any && !explicit && (network === 'custom' || !settings[network])) continue;
             selected.set(ip, device);
         }
         for (const [ip, entry] of listeners) {

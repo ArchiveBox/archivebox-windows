@@ -62,7 +62,7 @@ done
 rm -f /server/etc/resolv.conf
 echo 'nameserver 10.0.2.3' >/server/etc/resolv.conf
 # WSL forwards only this loopback listener. The WPF host still owns
-# opt-in Tailscale sharing and the externally visible address.
+# interface selection and the externally visible addresses.
 "${inside[@]}" socat UNIX-LISTEN:/server/run/http.sock,fork TCP4:127.0.0.1:5797 &
 socat "TCP4-LISTEN:$4,bind=127.0.0.1,reuseaddr,fork" UNIX-CONNECT:/server/run/http.sock &
 

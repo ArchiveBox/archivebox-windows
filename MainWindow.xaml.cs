@@ -52,8 +52,14 @@ public partial class MainWindow : Window
         Address.Text = settings.Address;
         BackgroundMode.IsChecked = settings.Tray;
         Tailnet.IsChecked = settings.Tailnet;
-        if (!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Tailscale", "tailscale.exe")))
-            TailnetPanel.Visibility = Visibility.Collapsed;
+        Lan.IsChecked = settings.Lan;
+        Wan.IsChecked = settings.Wan;
+        Custom.IsChecked = settings.Custom;
+        CustomAddresses.Text = settings.CustomAddresses;
+        CustomSettings.Visibility = settings.Custom ? Visibility.Visible : Visibility.Collapsed;
+        // Coming back from the installer or signing in changes the available adapters.
+        Activated += (_,_) => RefreshNetwork();
+        Options.IsVisibleChanged += (_,_) => RefreshNetwork();
         using var key = Registry.CurrentUser.OpenSubKey(StartupKey);
         AutoStart.IsChecked = key?.GetValue("ArchiveBox") != null;
         server.Message += ServerMessage;
@@ -317,11 +323,8 @@ public partial class MainWindow : Window
     {
         switch (type)
         {
-            case "tailnet":
-                TailnetStatus.Text = text;
-                TailnetActions.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-                break;
-            case "tailnetStatus": TailnetStatus.Text = text; break;
+            case "networkStatus": NetworkStatus.Text = text; break;
+            case "sharing": ShowListeners(text); break;
             case "status": Status.Text = text; break;
             case "warning":
             case "exported":
@@ -336,8 +339,8 @@ public partial class MainWindow : Window
             case "exit":
                 exporting = false;
                 ExportState.Text = "";
-                TailnetStatus.Text = "";
-                TailnetActions.Visibility = Visibility.Collapsed;
+                NetworkStatus.Text = "";
+                ShowListeners("[]");
                 if (account?.Origin.IsLoopback == true && settings.OpenOnLaunch == "local") Disconnect();
                 Status.Text = text.Length > 0 ? text : "Server stopped";
                 break;
@@ -368,7 +371,7 @@ public partial class MainWindow : Window
             busy = true;
             Status.Text = "Connecting…";
             UpdateState();
-            if (local) origin = await server.Start(settings.DirectoryPath,username,password,settings.Tailnet);
+            if (local) origin = await server.Start(settings.DirectoryPath,username,password,Sharing);
             if (token == "") token = await Account.Login(origin!,username,password);
             var next = await Account.Connect(origin!,token);
             if (quitting) return;
@@ -604,24 +607,103 @@ public partial class MainWindow : Window
         Status.Text = "Signed out";
         Disconnect();
     }
-    private void SetTailnet(object sender, RoutedEventArgs e)
+    private static readonly string TailscaleFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Tailscale");
+    private bool refreshing;
+    private object Sharing => new {
+        tailnet = settings.Tailnet, lan = settings.Lan, wan = settings.Wan,
+        custom = settings.Custom ? settings.CustomAddresses : ""
+    };
+
+    private void ShowListeners(string json)
     {
-        settings.Tailnet = Tailnet.IsChecked == true;
-        settings.Save();
-        TailnetStatus.Text = "";
-        TailnetActions.Visibility = Visibility.Collapsed;
-        if (server.Origin != null) server.ShareTailnet(settings.Tailnet);
+        using var response = System.Text.Json.JsonDocument.Parse(json);
+        var entries = response.RootElement.EnumerateArray();
+        var urls = entries.Where(e => e.TryGetProperty("url", out var url) && url.GetString() != "");
+        var tailnet = urls.FirstOrDefault(e => e.GetProperty("network").GetString() == "tailnet");
+        string address = tailnet.ValueKind == System.Text.Json.JsonValueKind.Undefined ? "" : tailnet.GetProperty("url").GetString()!;
+        TailnetActions.Tag = TailnetStatus.Text = address;
+        TailnetActions.Visibility = address == "" ? Visibility.Collapsed : Visibility.Visible;
+        OtherAddresses.ItemsSource = urls.Where(e => e.GetProperty("network").GetString() != "tailnet")
+            .Select(e => e.GetProperty("url").GetString()).ToArray();
+        var errors = entries.Where(e => e.TryGetProperty("error", out _)).Select(e => e.GetProperty("error").GetString());
+        if (errors.Any()) NetworkStatus.Text = string.Join(Environment.NewLine, errors);
     }
 
-    private void CopyTailnet(object sender, RoutedEventArgs e) => Clipboard.SetText(TailnetStatus.Text);
+    private async void RefreshNetwork()
+    {
+        if (!Options.IsVisible || refreshing) return;
+        refreshing = true;
+        try
+        {
+            var result = await LocalServer.Network("status");
+            var devices = result.EnumerateArray();
+            bool Available(string name) => devices.Any(i => i.GetProperty("network").GetString() == name);
+            Tailnet.IsEnabled = Available("tailnet");
+            Guide.Visibility = Tailnet.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
+            TailscaleApp.Visibility = !Tailnet.IsEnabled && File.Exists(Path.Combine(TailscaleFolder, "tailscale-ipn.exe"))
+                ? Visibility.Visible : Visibility.Collapsed;
+            Lan.Visibility = Available("lan") ? Visibility.Visible : Visibility.Collapsed;
+            Wan.Visibility = Available("wan") ? Visibility.Visible : Visibility.Collapsed;
+            CustomAddresses.ToolTip = string.Join(", ", devices.Select(i => i.GetProperty("ip").GetString()));
+        }
+        catch (Exception error) { NetworkStatus.Text = error.Message; }
+        finally { refreshing = false; }
+    }
+
+    private void OpenTailscale(object sender, RoutedEventArgs e)
+    {
+        var client = Path.Combine(TailscaleFolder, "tailscale-ipn.exe");
+        try
+        {
+            if (File.Exists(client)) Process.Start(new ProcessStartInfo(client) { UseShellExecute=true });
+            else Launch(new Uri("https://tailscale.com/download/windows"));
+        }
+        catch (Win32Exception error) { NetworkStatus.Text = error.Message; }
+    }
+
+    private void TailscaleGuide(object sender, RoutedEventArgs e) => Launch(new Uri("https://tailscale.com/docs/install/windows"));
+
+    private void ApplyAddresses(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        SetSharing(sender, e);
+    }
+
+    private void SetSharing(object sender, RoutedEventArgs e)
+    {
+        settings.Tailnet = Tailnet.IsChecked == true;
+        settings.Lan = Lan.IsChecked == true;
+        settings.Wan = Wan.IsChecked == true;
+        settings.Custom = Custom.IsChecked == true;
+        CustomSettings.Visibility = settings.Custom ? Visibility.Visible : Visibility.Collapsed;
+        var ips = CustomAddresses.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        // Normalize IPv6 for comparison with the OS interface list. Never
+        // convert a wildcard into a listener on all current and future NICs.
+        var invalid = ips.FirstOrDefault(ip => !System.Net.IPAddress.TryParse(ip, out var address)
+            || address.Equals(System.Net.IPAddress.Any) || address.Equals(System.Net.IPAddress.IPv6Any));
+        settings.CustomAddresses = invalid == null ? string.Join(",", ips.Select(ip => System.Net.IPAddress.Parse(ip).ToString()).Distinct()) : "";
+        settings.Save();
+        AddressError.Text = settings.Custom && invalid != null ? $"Invalid IP address: {invalid}" : "";
+        if (server.Running) server.UpdateSharing(Sharing);
+    }
+
+    private WrapPanel NetworkActions(object sender) => sender == Pair ? TailnetActions : (WrapPanel)((Button)sender).Parent;
+    private string NetworkAddress(object sender) => NetworkActions(sender).Tag as string ?? "";
+    private void CopyNetwork(object sender, RoutedEventArgs e) => Clipboard.SetText(NetworkAddress(sender));
 
     private void ShowPairingCode(object sender, RoutedEventArgs e)
     {
-        if (!UsingLocal || settings.LocalKey == "" || !Uri.TryCreate(TailnetStatus.Text, UriKind.Absolute, out var url)) return;
+        if (!Uri.TryCreate(NetworkAddress(sender), UriKind.Absolute, out var url)) return;
+        var link = $"archivebox://connect?server={Uri.EscapeDataString(url.AbsoluteUri)}";
         // Only a deliberate pairing action reveals the key. Keep the QR in
         // memory, out of the clipboard, Bonjour, WebView and log files.
-        var key = ArchiveBox.Preferences.Reveal(settings.LocalKey, settings.DirectoryPath);
-        var link = $"archivebox://connect?server={Uri.EscapeDataString(url.AbsoluteUri)}&api_key={Uri.EscapeDataString(key)}";
+        if (sender == Pair)
+        {
+            if (!UsingLocal || settings.LocalKey == "") return;
+            var key = ArchiveBox.Preferences.Reveal(settings.LocalKey, settings.DirectoryPath);
+            link += "&api_key=" + Uri.EscapeDataString(key);
+        }
         var bytes = QRCoder.PngByteQRCodeHelper.GetQRCode(link, QRCoder.QRCodeGenerator.ECCLevel.M, 7);
         using var stream = new MemoryStream(bytes);
         var code = new System.Windows.Media.Imaging.BitmapImage();
@@ -629,13 +711,28 @@ public partial class MainWindow : Window
         code.StreamSource = stream;
         code.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
         code.EndInit();
-        var image = new Image {Source=code, Width=360, Height=360};
-        AutomationProperties.SetName(image, "ArchiveBox connection QR code with API key");
-        var dialog = new Window {Owner=this, Title="Connect another device", Content=image,
+        var image = new Image {Source=code, Width=300, Height=300};
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
+        var title = sender == Pair ? "QR code with API key" : "Guest QR code";
+        AutomationProperties.SetName(image, title);
+        if (sender != Pair) AutomationProperties.SetAutomationId(image, "GuestQRImage");
+        var content = new StackPanel();
+        content.Children.Add(image);
+        content.Children.Add(new TextBlock { Text="Scan with your phone’s camera to connect.", HorizontalAlignment=HorizontalAlignment.Center, Margin=new Thickness(12,0,12,6) });
+        content.Children.Add(new TextBlock { Text=url.AbsoluteUri, HorizontalAlignment=HorizontalAlignment.Center, Margin=new Thickness(0,0,0,12) });
+        var dialog = new Window {Owner=this, Title=title, Content=content,
             WindowStartupLocation=WindowStartupLocation.CenterOwner, SizeToContent=SizeToContent.WidthAndHeight,
             ResizeMode=ResizeMode.NoResize};
         dialog.PreviewKeyDown += (_, keyEvent) => { if (keyEvent.Key == Key.Escape) dialog.Close(); };
-        dialog.ShowDialog();
+        // The address is useful only while this exact listener is active.
+        var actions = NetworkActions(sender);
+        void Hide(object control, DependencyPropertyChangedEventArgs change)
+        {
+            if (!actions.IsVisible) dialog.Close();
+        }
+        actions.IsVisibleChanged += Hide;
+        try { dialog.ShowDialog(); }
+        finally { actions.IsVisibleChanged -= Hide; }
     }
 
     private void Export(object sender, RoutedEventArgs e)

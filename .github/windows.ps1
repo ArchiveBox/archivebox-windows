@@ -305,6 +305,13 @@ try {
     $origin = (Find-Control 'CurrentAddress').Current.Name
     if ($origin -notmatch '^http://127[.]0[.]0[.]1:[0-9]+/$') { throw 'Expected a local server' }
     Start-Sleep -Seconds 1
+    $tailnet = Find-Control 'Tailnet'
+    if ($tailnet.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+        throw 'Expected Tailnet sharing by default.'
+    }
+    if ((Find-Control 'Custom').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) {
+        throw 'Custom sharing must be opt-in.'
+    }
     Save-Screen 'Settings'
 
     Invoke-Control 'Snapshots'

@@ -237,16 +237,45 @@
                                     <Button Content="Server log" Click="ToggleLog"/>
                                 </WrapPanel>
                                 <TextBlock x:Name="ExportState" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" FontSize="12" Margin="0,6,0,0"/>
-                                <StackPanel x:Name="TailnetPanel" Margin="0,12,0,0">
-                                    <CheckBox x:Name="Tailnet" Click="SetTailnet">
-                                        <TextBlock Text="Allow access from users on my Tailscale network" TextWrapping="Wrap"/>
-                                    </CheckBox>
+                                <WrapPanel Margin="0,8,0,4">
+                                    <CheckBox x:Name="Tailnet" Content="Tailnet" Click="SetSharing" IsEnabled="False" Margin="0,0,12,4" VerticalAlignment="Center"/>
+                                    <Button x:Name="Guide" Content="Tailscale setup guide" Click="TailscaleGuide" Margin="0,0,12,4"/>
+                                    <Button x:Name="TailscaleApp" Content="Open Tailscale" Click="OpenTailscale" Visibility="Collapsed" Margin="0,0,12,4"/>
+                                    <CheckBox x:Name="Lan" Content="LAN" Click="SetSharing" Visibility="Collapsed" Margin="0,0,12,4" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="Wan" Content="WAN" Click="SetSharing" Visibility="Collapsed" Margin="0,0,12,4" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="Custom" Content="Custom" Click="SetSharing" Margin="0,0,12,4" VerticalAlignment="Center"/>
+                                </WrapPanel>
+                                <StackPanel x:Name="CustomSettings" Visibility="Collapsed" Margin="0,0,0,6">
+                                    <TextBlock Text="IPv4 or IPv6 addresses, separated by commas" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="CustomAddresses" AutomationProperties.Name="Custom IP addresses"
+                                             LostKeyboardFocus="SetSharing" KeyDown="ApplyAddresses"/>
+                                    <TextBlock x:Name="AddressError" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                </StackPanel>
+                                <TextBlock x:Name="NetworkStatus" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
+                                <StackPanel>
                                     <TextBlock x:Name="TailnetStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                                     <WrapPanel x:Name="TailnetActions" Visibility="Collapsed" Margin="0,6,0,0">
-                                        <Button Content="Copy address" Click="CopyTailnet" Margin="0,0,8,6"/>
-                                        <Button x:Name="Pair" Content="Show QR code with API key" Click="ShowPairingCode" Margin="0,0,0,6"/>
+                                        <Button Content="Copy address" Click="CopyNetwork" Margin="0,0,8,6"/>
+                                        <Button x:Name="GuestQRCode" Content="Show QR code" Click="ShowPairingCode" Margin="0,0,8,6"/>
                                     </WrapPanel>
+                                    <Expander Header="Advanced" Visibility="{Binding Visibility, ElementName=TailnetActions}">
+                                        <StackPanel>
+                                            <TextBlock Text="Sign in on your own phone with this PC’s administrator account." TextWrapping="Wrap" Margin="0,4,0,6"/>
+                                            <Button x:Name="Pair" HorizontalAlignment="Left" Content="Show QR code with API key" Click="ShowPairingCode"/>
+                                        </StackPanel>
+                                    </Expander>
                                 </StackPanel>
+                                <ItemsControl x:Name="OtherAddresses">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <WrapPanel Margin="0,4,0,0" Tag="{Binding}">
+                                                <TextBlock Text="{Binding}" VerticalAlignment="Center" Margin="0,0,12,4" TextWrapping="Wrap"/>
+                                                <Button Content="Copy address" Click="CopyNetwork" Margin="0,0,8,4"/>
+                                                <Button Content="Show QR code" Click="ShowPairingCode" Margin="0,0,8,4"/>
+                                            </WrapPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <TextBox x:Name="Log" IsReadOnly="True" Visibility="Collapsed" Height="180" FontFamily="Consolas" FontSize="12"
                                          Margin="0,10,0,0" AutomationProperties.Name="Server log" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                             </StackPanel>

@@ -10,11 +10,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { bundledBoot, bundledKernelUrl, createImageFromKwsparse, createKernel,
          directBackend, loadKernelModule, nodeFs, openDisk, policyBackend } from 'unkernel';
 
-import { tailscaleDevice, shareTailnet } from './tailnet.mjs';
+import { networkDevices, shareNetworks } from './tailnet.mjs';
 import { archiveFs } from './archive.mjs';
 import { startWSL } from './wsl.mjs';
 
-let device, unshare;
+let sharing, options;
 const report = event => console.log(JSON.stringify(event));
 const input = createInterface({input: process.stdin});
 const commands = input[Symbol.asyncIterator]();
@@ -75,7 +75,7 @@ async function forward(socket) {
 }
 const listener = createServer({allowHalfOpen:true, pauseOnConnect:true}, forward);
 
-async function boot({directory, username = '', password = '', tailnet = false}) {
+async function boot({directory, username = '', password = '', sharing:requested = {}}) {
     if (!directory || /[\r\n\0]/.test(username + password)) throw Error('Check your administrator details.');
     report({status: 'Loading Linux…'});
     data = join(directory, 'data');
@@ -83,8 +83,9 @@ async function boot({directory, username = '', password = '', tailnet = false}) 
     await mkdir(join(data, '.export'), {recursive:true});
     await new Promise((resolve, reject) => listener.once('error', reject).listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + listener.address().port;
-    device = await tailscaleDevice();
-    const hosts = device?.hosts.join(',') || '';
+    options = requested;
+    const interfaces = await networkDevices();
+    const hosts = interfaces.hosts.join(',');
     const credentials = username + '\n' + password + '\n';
     let streams, active;
     const image = existsSync(join(directory,'archivebox.img'));
@@ -136,7 +137,8 @@ async function boot({directory, username = '', password = '', tailnet = false}) 
                     if (!stopping) setTimeout(checkUpdates, 3600000).unref();
                 }
                 void checkUpdates();
-                if (tailnet) unshare = shareTailnet(device, forward, report);
+                sharing = shareNetworks(interfaces, forward, report);
+                sharing.update(options);
                 // Captures continue writing after the Add request completes.
                 if (!wsl) syncing = setInterval(() => vm.sync().catch(error => stop(error.message)), 5000);
                 return;
@@ -195,7 +197,7 @@ async function stop(error) {
     stopping = true;
     clearInterval(syncing);
     if (error) report({error});
-    unshare?.();
+    sharing?.close();
     listener.close();
     for (const socket of clients) socket.destroy();
     try {
@@ -228,14 +230,9 @@ try {
         starting.catch(error => stop(error.message));
         for await (const command of commands) {
             if (command === 'stop') break;
-            if (command === 'tailnet off') {
-                unshare?.();
-                unshare = undefined;
-                report({tailnet:''});
-            }
-            if (command === 'tailnet on' && (syncing || wsl)) {
-                unshare?.();
-                unshare = shareTailnet(device, forward, report);
+            if (command.startsWith('sharing ')) {
+                options = JSON.parse(command.slice(8));
+                sharing?.update(options);
             }
             if (command === 'export' && (syncing || wsl) && !stopping) {
                 exporting ??= exportIndex()

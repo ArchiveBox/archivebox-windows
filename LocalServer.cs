@@ -15,24 +15,44 @@ internal sealed class LocalServer
     public bool Running => process != null;
     public event Action<string,string>? Message;
 
-    public async Task<Uri> Start(string directory, string username, string password, bool tailnet)
+    private static Process Node(string script, params string[] arguments)
     {
-        if (Origin != null) return Origin;
-        if (Running) throw new InvalidOperationException("The server is starting.");
         var path = AppContext.BaseDirectory;
         var child = new Process {
-            StartInfo = new ProcessStartInfo(Path.Combine(path, "node.exe"), "server.mjs") {
+            StartInfo = new ProcessStartInfo(Path.Combine(path, "node.exe")) {
                 CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = path,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8
             }
         };
+        child.StartInfo.ArgumentList.Add(script);
+        foreach (var value in arguments) child.StartInfo.ArgumentList.Add(value);
         child.StartInfo.Environment.Remove("NODE_OPTIONS");
         child.Start();
+        return child;
+    }
+
+    public static async Task<JsonElement> Network(string command, string address = "")
+    {
+        using var child = Node("tailnet.mjs", command, address);
+        child.StandardInput.Close();
+        var error = child.StandardError.ReadToEndAsync();
+        var result = await child.StandardOutput.ReadToEndAsync();
+        await child.WaitForExitAsync();
+        if (child.ExitCode != 0) throw new IOException("Could not check network access.");
+        await error;
+        return JsonSerializer.Deserialize<JsonElement>(result);
+    }
+
+    public async Task<Uri> Start(string directory, string username, string password, object sharing)
+    {
+        if (Origin != null) return Origin;
+        if (Running) throw new InvalidOperationException("The server is starting.");
+        var child = Node("server.mjs");
         process = child;
         var ready = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
         reading = Read(child, ready);
-        await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { directory, username, password, tailnet }));
+        await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { directory, username, password, sharing }));
         return await ready.Task;
     }
 
@@ -73,7 +93,7 @@ internal sealed class LocalServer
         }
     }
 
-    public void ShareTailnet(bool enabled) => process?.StandardInput.WriteLine(enabled ? "tailnet on" : "tailnet off");
+    public void UpdateSharing(object sharing) => process?.StandardInput.WriteLine("sharing " + JsonSerializer.Serialize(sharing));
     public void ExportIndex() => process?.StandardInput.WriteLine("export");
 
     public async Task Stop()

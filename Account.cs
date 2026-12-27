@@ -20,7 +20,11 @@ internal sealed class Preferences
     public string LocalKey { get; set; } = "";
     public string RemoteKey { get; set; } = "";
     public string OpenOnLaunch { get; set; } = "";
-    public bool Tailnet { get; set; }
+    public bool Tailnet { get; set; } = true;
+    public bool Lan { get; set; } = true;
+    public bool Wan { get; set; }
+    public bool Custom { get; set; }
+    public string CustomAddresses { get; set; } = "";
     public bool Tray { get; set; } = true;
     public double SidebarWidth { get; set; } = 236;
 

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { BlockList, createServer, isIPv4 } from 'node:net';
+import { BlockList, createServer, isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import multicastDNS from 'multicast-dns';
@@ -27,40 +27,144 @@ export async function tailscaleDevice() {
     } catch { return; }
 }
 
-// Android NSD resolves the service target as well as its URL. Announce
-// only the Tailscale address, never the PC's LAN or loopback adapters.
-function advertise(ip, url, report) {
-    const service = '_archivebox._tcp.local';
-    const suffix = ip.replaceAll('.', '-');
-    const name = 'ArchiveBox (Tailscale) ' + suffix + '.' + service;
-    const host = 'archivebox-' + suffix + '.local';
-    const records = [
-        {name:service, type:'PTR', data:name},
-        {name, type:'SRV', flush:true, data:{port, target:host, priority:0, weight:0}},
-        {name, type:'TXT', flush:true, data:[Buffer.from('url=' + url)]},
-        {name:host, type:'A', flush:true, data:ip}
-    ];
-    const dns = multicastDNS();
-    const send = (ttl, done) => dns.respond(records.map(record => ({...record, ttl})), done);
-    dns.on('error', error => report({tailnetStatus:'Nearby discovery unavailable. ' + error.message}));
-    dns.on('ready', () => send(120));
-    dns.on('query', ({questions}) => {
-        if (questions.some(q => records.some(r => q.name.toLowerCase() === r.name.toLowerCase() && (q.type === r.type || q.type === 'ANY')))) send(120);
-    });
-    return () => send(0, () => dns.destroy());
+const privateIPs = new BlockList();
+for (const [ip, prefix] of [['10.0.0.0',8], ['172.16.0.0',12], ['192.168.0.0',16]]) privateIPs.addSubnet(ip, prefix);
+privateIPs.addSubnet('fc00::', 7, 'ipv6');
+
+const nonPublic = new BlockList();
+for (const [ip, prefix] of [
+    ['0.0.0.0',8], ['127.0.0.0',8], ['169.254.0.0',16], ['192.0.0.0',24], ['192.0.2.0',24],
+    ['198.18.0.0',15], ['198.51.100.0',24], ['203.0.113.0',24], ['224.0.0.0',3]
+]) nonPublic.addSubnet(ip, prefix);
+nonPublic.addSubnet('2001:db8::', 32, 'ipv6');
+
+function publicAddress(ip) {
+    if (nonPublic.check(ip, family(ip)) || privateIPs.check(ip, family(ip))) return false;
+    return isIPv4(ip) ? !addresses.check(ip) : /^[23]/.test(ip);
 }
 
-export function shareTailnet(device, forward, report) {
-    if (!device) {
-        report({tailnetStatus:'Connect Tailscale and restart the local server.'});
-        return;
+const family = ip => isIPv4(ip) ? 'ipv4' : 'ipv6';
+const host = ip => isIPv4(ip) ? ip : '[' + ip + ']';
+
+// An RFC1918 address alone can belong to a VPN, a VM or public Wi-Fi.
+// Get-NetIPConfiguration defaults to connected, non-virtual interfaces.
+// No firewall changes or external probes are made on the user's behalf.
+async function windowsProfiles() {
+    if (process.platform !== 'win32') return;
+    const script = `
+        $ErrorActionPreference = 'Stop'
+        $profiles = Get-NetFirewallProfile -PolicyStore ActiveStore
+        $networks = foreach ($nic in Get-NetIPConfiguration) {
+            $category = [string]$nic.NetProfile.NetworkCategory
+            if (!$category) { continue }
+            $profile = if ($category -eq 'DomainAuthenticated') { 'Domain' } else { $category }
+            $firewall = $profiles | Where-Object Name -eq $profile
+            [pscustomobject]@{
+                name = $nic.InterfaceAlias
+                index = $nic.InterfaceIndex
+                private = $profile -in 'Private','Domain'
+                ipv4 = [bool]$nic.IPv4DefaultGateway
+                ipv6 = [bool]$nic.IPv6DefaultGateway
+                open = [string]$firewall.Enabled -eq 'False'
+            }
+        }
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+        ConvertTo-Json -InputObject @($networks) -Compress
+    `;
+    try {
+        const command = join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+        const {stdout} = await promisify(execFile)(command, ['-NoProfile','-NonInteractive','-Command',script], {windowsHide:true, timeout:10000});
+        return JSON.parse(stdout);
+    } catch { return []; }
+}
+
+export async function networkDevices() {
+    const [tailnet, profiles] = await Promise.all([tailscaleDevice(), windowsProfiles()]);
+    const devices = [];
+    for (const [name, entries] of Object.entries(networkInterfaces())) {
+        const nic = profiles?.find(item => item.name === name);
+        const index = nic?.index ?? entries.find(item => item.scopeid)?.scopeid;
+        for (const {address:ip, cidr, internal} of entries) {
+            // Scoped link-local addresses have no unambiguous HTTP URL on a peer.
+            if (!cidr || (isIPv6(ip) && /^fe[89ab]/i.test(ip))) continue;
+            const lan = !internal && isIPv4(ip) && privateIPs.check(ip) && (!profiles || nic?.private);
+            const wan = !internal && nic?.open && nic[family(ip)] && publicAddress(ip);
+            const network = ip === tailnet?.ip ? 'tailnet' : lan ? 'lan' : wan ? 'wan' : 'custom';
+            devices.push({name, ip, cidr, index, network});
+        }
     }
-    const {ip} = device;
-    const url = 'http://' + ip + ':' + port + '/';
+    // Django compares bracketed IPv6 literals, while ArchiveBox also
+    // compares URL.hostname, which strips brackets. Keep both exact forms.
+    const hosts = new Set(tailnet?.hosts);
+    for (const {ip} of devices) {
+        hosts.add(host(ip));
+        hosts.add(ip);
+    }
+    return {devices, hosts:[...hosts]};
+}
+
+if (import.meta.main && process.argv[2] === 'status') {
+    const {devices} = await networkDevices();
+    console.log(JSON.stringify(devices));
+}
+
+// Pin both the group membership and outgoing multicast to this interface.
+// In particular, a tailnet address must never be advertised on public Wi-Fi.
+function advertise({ip, index, network}, url, warn) {
+    const v6 = isIPv6(ip);
+    if (v6 && !index) return;
+    const service = '_archivebox._tcp.local';
+    const suffix = ip.replace(/[.:]/g, '-');
+    const name = 'ArchiveBox (' + network + ') ' + suffix + '.' + service;
+    const target = 'archivebox-' + suffix + '.local';
+    const records = [
+        {name:service, type:'PTR', data:name},
+        {name, type:'SRV', flush:true, data:{port, target, priority:0, weight:0}},
+        {name, type:'TXT', flush:true, data:[Buffer.from('url=' + url)]},
+        {name:target, type:v6 ? 'AAAA' : 'A', flush:true, data:ip}
+    ];
+    const adapter = v6 ? '::%' + index : ip;
+    const dns = multicastDNS(v6
+        ? {type:'udp6', ip:'ff02::fb', interface:adapter, bind:'::'}
+        : {interface:adapter, bind:'0.0.0.0'});
+    let active = false, closed = false;
+    const send = (ttl, done) => dns.respond(records.map(record => ({...record, ttl})), done);
+    function stop() {
+        if (closed) return;
+        closed = true;
+        if (active) send(0, () => dns.destroy());
+        else dns.destroy();
+    }
+    function fail(error) {
+        if (closed) return;
+        // A multicast interface error would otherwise fall back to the OS route.
+        active = false;
+        stop();
+        warn('Nearby discovery unavailable. ' + error.message);
+    }
+    dns.on('error', fail);
+    dns.on('warning', error => { if (error.code) fail(error); });
+    dns.on('ready', () => {
+        if (closed) return;
+        active = true;
+        send(120);
+    });
+    dns.on('query', ({questions}) => {
+        if (active && !closed && questions.some(q => records.some(r => q.name.toLowerCase() === r.name.toLowerCase() && (q.type === r.type || q.type === 'ANY')))) send(120);
+    });
+    return stop;
+}
+
+function shareNetwork(device, forward, changed) {
+    const {ip, network} = device;
+    const subnet = new BlockList();
+    subnet.addSubnet(ip, Number(device.cidr.split('/')[1]), family(ip));
     const clients = new Set();
     let withdraw, closed = false;
     const listener = createServer({allowHalfOpen:true, pauseOnConnect:true}, socket => {
-        if (closed || !addresses.check(socket.remoteAddress)) return socket.destroy();
+        const peer = socket.remoteAddress;
+        if (closed || !peer || (network === 'tailnet' && !addresses.check(peer)) ||
+            (network === 'lan' && (!privateIPs.check(peer) || !subnet.check(peer)))) return socket.destroy();
         clients.add(socket);
         socket.once('close', () => clients.delete(socket));
         forward(socket);
@@ -68,40 +172,91 @@ export function shareTailnet(device, forward, report) {
     const close = () => {
         if (closed) return;
         closed = true;
-        clearInterval(check);
         listener.close();
         for (const client of clients) client.destroy();
         withdraw?.();
-        report({tailnet:''});
     };
-    // Never leave an advertisement behind after logging out or switching
-    // tailnets. A new address also needs a new Django allowed-hosts list.
-    const check = setInterval(async () => {
-        if ((await tailscaleDevice())?.ip !== ip && !closed) {
-            close();
-            report({tailnetStatus:'Connect Tailscale and restart the local server.'});
-        }
-    }, 30000);
-    listener.on('error', error => {
+    function failed(error) {
+        if (closed) return;
         close();
-        report({tailnetStatus:'Could not share ArchiveBox. ' + error.message});
-    });
-    listener.listen(port, ip, async () => {
+        changed('', ip + ': ' + error.message);
+    }
+    listener.on('error', failed);
+    listener.listen({port, host:ip, ipv6Only:isIPv6(ip)}, async () => {
         try {
-            // Warm Django's OpenAPI schema before Android's two-second
-            // discovery probe. Publish only after checking the actual route.
-            const res = await fetch(url + 'api/v1/openapi.json', {redirect:'error', signal:AbortSignal.timeout(15000)});
-            const schema = await res.json();
-            if (!res.ok || !schema.info?.title?.includes('ArchiveBox') ||
-                !['/cli/add','/auth/check_api_token'].every(path => Object.keys(schema.paths).some(key => key.endsWith(path)))) throw Error('ArchiveBox API unavailable.');
+            // /health/ skips host validation. Ask Django for the API root
+            // without generating the full OpenAPI schema on every interface.
+            const url = 'http://' + host(ip) + ':' + port + '/';
+            const result = await fetch(url + 'api/v1/', {method:'HEAD', redirect:'manual', signal:AbortSignal.timeout(15000)});
+            if (!result.ok && !(result.status === 302 && result.headers.get('location') === '/api/v1/docs'))
+                throw Error('ArchiveBox API returned HTTP ' + result.status);
             if (closed) return;
-            report({tailnet:url});
-            withdraw = advertise(ip, url, report);
-        } catch (error) {
-            if (closed) return;
-            close();
-            report({tailnetStatus:'Could not verify Tailscale access. ' + error.message});
-        }
+            changed(url);
+            if (network !== 'wan' && !publicAddress(ip)) withdraw = advertise(device, url, message => changed(url, message));
+        } catch (error) { failed(error); }
     });
     return close;
+}
+
+// One socket per IP even when Custom overlaps an enabled network. Retain
+// active downloads on unchanged addresses when another checkbox changes.
+export function shareNetworks(initial, forward, report) {
+    const listeners = new Map();
+    let current = initial.devices, settings, closed = false, checking = false, missing = '', previous;
+    function publish() {
+        // Avoid replacing a QR code that is open while the NIC list refreshes.
+        const sharing = [...listeners.values()].map(({network, url, error}) => ({network, url, error}));
+        const state = JSON.stringify({sharing, missing});
+        if (previous === state) return;
+        previous = state;
+        report({networkStatus:missing, sharing});
+    }
+    function update(next) {
+        if (closed) return;
+        settings = next;
+        const custom = new Set((settings.custom || '').split(',').map(ip => ip.trim()).filter(Boolean));
+        const selected = new Map();
+        for (const device of current) {
+            const {ip, network} = device;
+            const explicit = custom.delete(ip);
+            if (!(network !== 'custom' && settings[network]) && !explicit) continue;
+            selected.set(ip, device);
+        }
+        for (const [ip, entry] of listeners) {
+            const device = selected.get(ip);
+            if (device && entry.name === device.name && entry.cidr === device.cidr && entry.network === device.network && !entry.failed) continue;
+            entry.close();
+            listeners.delete(ip);
+        }
+        const unknown = [...custom];
+        for (const [ip, device] of selected) {
+            if (listeners.has(ip)) continue;
+            // Django reads ALLOWED_HOSTS once at boot, before any listeners open.
+            if (!initial.hosts.includes(host(ip))) { unknown.push(ip); continue; }
+            const entry = {...device};
+            listeners.set(ip, entry);
+            entry.close = shareNetwork(device, forward, (url, error) => {
+                entry.url = url;
+                entry.error = error;
+                entry.failed = !url;
+                publish();
+            });
+        }
+        missing = unknown.length ? 'Unavailable addresses: ' + unknown.join(', ') : '';
+        publish();
+    }
+    const timer = setInterval(async () => {
+        if (checking) return;
+        checking = true;
+        try {
+            current = (await networkDevices()).devices;
+            update(settings);
+        } finally { checking = false; }
+    }, 30000);
+    return {update, close() {
+        closed = true;
+        clearInterval(timer);
+        for (const entry of listeners.values()) entry.close();
+        listeners.clear();
+    }};
 }

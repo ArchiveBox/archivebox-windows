@@ -381,56 +381,65 @@ public partial class MainWindow : Window
         UpdateState();
     }
 
-    private async Task Connect(bool local, bool login = false, Uri? selected = null)
+    private async Task Connect(bool local, bool login = false, Endpoint? selected = null)
     {
         if (busy) return;
-        var scope = settings.DirectoryPath;
         try
         {
             busy = true;
             Status.Text = "Connecting…";
             UpdateState();
-            Uri? origin = null;
+            var target = selected;
             var token = local || selected != null ? "" : KeyBox.Password.Trim();
+            var entered = login || token != "";
+            Endpoint? owner = null;
             if (!local)
             {
-                origin = selected ?? RemoteServer();
-                // A typed token or an explicit login belongs to the address
-                // in the form. Never forward either to a different address.
-                if (selected == null && !login && token == "")
+                var address = selected?.Origin ?? RemoteServer();
+                var group = settings.FindServer(address.AbsoluteUri) ?? [address.AbsoluteUri];
+                owner = settings.LoginFor(group);
+                // An explicit username/password or pasted key is for the
+                // address in the form. Only a saved login may use an alias.
+                target ??= await Account.Reachable(entered ? [address.AbsoluteUri] : group, owner, address);
+                if (owner != null)
                 {
-                    var group = settings.FindServer(origin.AbsoluteUri) ?? [origin.AbsoluteUri];
-                    var signedIn = group.FirstOrDefault(settings.RemoteKeys.ContainsKey);
-                    if (group.Length > 1 || signedIn == null)
-                        origin = await Account.Reachable(group, signedIn == null ? null : new Uri(signedIn));
+                    if (!owner.Accepts(target)) throw new InvalidOperationException("The server identity has changed.");
+                    var scope = owner.Origin.AbsoluteUri;
+                    if (!entered) token = ArchiveBox.Preferences.Reveal(settings.RemoteKeys[scope], scope);
                 }
-                scope = origin.AbsoluteUri;
             }
-            var saved = local ? settings.LocalKey : settings.RemoteKeys.GetValueOrDefault(scope, "");
             var username = "";
             var password = "";
-            if (login || (local && saved == ""))
+            if (login || (local && settings.LocalKey == ""))
             {
-                var dialog = new Login(this, local && NewDisk, local ? "this PC" : origin!.Authority);
+                var dialog = new Login(this, local && NewDisk, local ? "this PC" : target!.Origin.Authority);
                 if (dialog.ShowDialog() != true) return;
                 username = dialog.Username.Text.Trim();
                 password = dialog.Password.Password;
                 dialog.Password.Clear();
             }
-            else if (token == "" && saved != "") token = ArchiveBox.Preferences.Reveal(saved, scope);
-            if (local) origin = await server.Start(settings.DirectoryPath,username,password,Sharing);
-            if ((local && token == "") || login) token = await Account.Login(origin!,username,password);
-            var next = token == "" ? new Account(origin!,origin!,"","",false,"Guest") : await Account.Connect(origin!,token);
+            if (local)
+            {
+                if (settings.LocalKey != "")
+                    token = ArchiveBox.Preferences.Reveal(settings.LocalKey, settings.DirectoryPath);
+                target = new Endpoint(await server.Start(settings.DirectoryPath,username,password,Sharing), null);
+            }
+            if ((local && token == "") || login) token = await Account.Login(target!, username,password);
+            var origin = target!.Origin;
+            var next = token == "" ? new Account(origin,origin,"","",false,"Guest",target.CollectionId)
+                                   : await Account.Connect(target,token);
             if (quitting) return;
             Disconnect();
             await CreateBrowser(next);
             account = next;
-            if (local) settings.LocalKey = ArchiveBox.Preferences.Protect(token, scope);
+            if (local) settings.LocalKey = ArchiveBox.Preferences.Protect(token, settings.DirectoryPath);
             else
             {
-                if (settings.FindServer(scope) == null) settings.Remember([scope]);
-                if (token != "") settings.RemoteKeys[scope] = ArchiveBox.Preferences.Protect(token, scope);
-                Address.Text = settings.Address = scope;
+                if (settings.FindServer(origin.AbsoluteUri) == null) settings.Remember([origin.AbsoluteUri]);
+                // Pin an old, origin-only key after its first verified sign-in.
+                if (token != "" && (entered || owner?.CollectionId == null || owner.Origin.Scheme != origin.Scheme))
+                    settings.RememberKey(target, token);
+                Address.Text = settings.Address = origin.AbsoluteUri;
                 KeyBox.Clear();
             }
             settings.OpenOnLaunch = local ? "local" : "remote";
@@ -446,9 +455,9 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (ex is InvalidOperationException && ex.Message == "Check your API key.")
+            if (local && ex is InvalidOperationException && ex.Message == "Check your API key.")
             {
-                if (local) settings.LocalKey = ""; else settings.RemoteKeys.Remove(scope);
+                settings.LocalKey = "";
                 settings.Save();
             }
             ShowPreferences();
@@ -524,6 +533,8 @@ public partial class MainWindow : Window
                     new Uri(core.Source) is { AbsolutePath: "/admin/core/snapshot/" } page &&
                     System.Web.HttpUtility.ParseQueryString(page.Query)["q"] == Search.Text.Trim())
                     Search.Clear();
+                if (e.IsSuccess && e.HttpStatusCode == 200 && account is { Name: "" } guest)
+                    await SaveBrowserLogin(core, guest);
             }
             if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && web?.CoreWebView2 == core)
             {
@@ -534,6 +545,35 @@ public partial class MainWindow : Window
                 Status.Text = "Could not load this page. " + e.WebErrorStatus;
             }
         };
+    }
+
+    private async Task SaveBrowserLogin(CoreWebView2 core, Account guest)
+    {
+        // Only the active private WebView may exchange its own admin login.
+        // Never expose API keys to JavaScript or copy a session to a peer.
+        if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var page) ||
+            page.GetLeftPart(UriPartial.Authority) != guest.Admin.GetLeftPart(UriPartial.Authority)) return;
+        try
+        {
+            var cookies = await core.CookieManager.GetCookiesAsync(guest.Admin.AbsoluteUri);
+            const string prefix = "archivebox_sessionid_";
+            var session = cookies.FirstOrDefault(c => c.Name.StartsWith(prefix, StringComparison.Ordinal) &&
+                c.Domain == guest.Admin.Host && c.IsHttpOnly && c.Value.Length > 0);
+            if (session == null || session.IsSecure && guest.Admin.Scheme != "https") return;
+            var csrf = cookies.FirstOrDefault(c => c.Name == "archivebox_csrftoken_" + session.Name[prefix.Length..] &&
+                c.Domain == session.Domain && c.Value.Length > 0);
+            if (csrf == null || web?.CoreWebView2 != core || account != guest) return;
+            var result = await Account.BrowserLogin(guest.Endpoint, $"{session.Name}={session.Value}", $"{csrf.Name}={csrf.Value}", csrf.Value);
+            if (web?.CoreWebView2 != core || account != guest) return;
+            settings.RememberKey(guest.Endpoint, result.Token);
+            settings.Save();
+            account = guest with { Name=session.Name, Value=session.Value, Secure=session.IsSecure, Username=result.Username };
+            UpdateState();
+        }
+        catch (Exception error)
+        {
+            if (account == guest) Status.Text = error.Message;
+        }
     }
 
     private async Task Poll()
@@ -605,9 +645,9 @@ public partial class MainWindow : Window
             settings.FindServer(current.Origin.AbsoluteUri) is not { Length: > 1 } group) return true;
         try
         {
-            var next = await Account.Reachable(group, current.Origin);
+            var next = await Account.Reachable(group, settings.LoginFor(group), current.Origin);
             if (busy || current != account) return false;
-            if (next == current.Origin)
+            if (next.Origin == current.Origin)
             {
                 if (current.Name == "")
                 {
@@ -706,7 +746,11 @@ public partial class MainWindow : Window
         if (settings.OpenOnLaunch == "local") settings.LocalKey = "";
         else if (settings.OpenOnLaunch == "remote" && settings.FindServer(settings.Address) is { } group)
         {
-            foreach (var address in group) settings.RemoteKeys.Remove(address);
+            foreach (var address in group)
+            {
+                settings.RemoteKeys.Remove(address);
+                settings.RemoteCollections.Remove(address);
+            }
             settings.RemoteServers.Remove(group);
         }
         settings.OpenOnLaunch = "";

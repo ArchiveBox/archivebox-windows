@@ -337,9 +337,10 @@ try {
     $images = @(Get-ChildItem $root -Recurse -File -Filter 'screenshot.png' |
         Where-Object { $_.Directory.Name -eq 'screenshot' -and $_.Length -gt 0 })
     if ($images.Count -ne 4) { throw 'Missing screenshots in the Windows archive' }
-    foreach ($file in 'forum.jsonl','archivewebpage.wacz') {
-        if (!(Get-ChildItem $root -Recurse -File -Filter $file | Where-Object { $_.Length -gt 0 })) { throw "Missing $file" }
-    }
+    if (!(Get-ChildItem $root -Recurse -File -Filter '*.jsonld' |
+        Where-Object { $_.Directory.Name -eq 'forumdl' -and $_.Length -gt 0 })) { throw "Missing forum-dl discussion" }
+    if (!(Get-ChildItem $root -Recurse -File -Filter 'archivewebpage.wacz' |
+        Where-Object { $_.Length -gt 0 })) { throw "Missing archivewebpage.wacz" }
     Invoke-Control 'Snapshots'
     Show-Page 'Snapshots'
     # Use the real divider beside WebView2. An overlapping browser HWND can

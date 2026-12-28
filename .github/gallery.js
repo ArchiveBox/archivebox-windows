@@ -63,14 +63,21 @@ if (window === top && location.hostname === 'archivebox.localhost') {
             if (toggle.getAttribute('aria-expanded') === 'false') toggle.click();
             const group = document.querySelector(forum ? '.output-stack-embedded_media' : '.output-stack-html');
             if (group.getAttribute('aria-expanded') !== 'true') group.click();
-            const preview = document.querySelector(forum ? '[aria-label="Preview forumdl"]' : '[aria-label="Preview archivewebpage"]');
+            // Plugin display names are localized. Select the actual output
+            // card by its stable ID, skipping the collapsed stack cover.
+            const plugin = forum ? 'forumdl' : 'archivewebpage';
+            const preview = await wait(() => document.querySelector(`.thumb-card[data-plugin-name="${plugin}"] .thumbnail-click-overlay`));
             // Opening the stack already starts its first plugin. Clicking it
             // a second time would discard the replay just as it starts.
             if (!preview.closest('.selected-card')) preview.click();
             toggle.click();
             const main = () => document.getElementById('main-frame');
             if (forum) {
-                await wait(() => main().contentDocument?.querySelectorAll('.comment').length >= 2);
+                // The file browser embeds the JSON-LD discussion viewer.
+                await wait(() => {
+                    const viewer = main().contentDocument?.querySelector('iframe')?.contentDocument;
+                    return viewer && [...viewer.querySelectorAll('.abx-post-comment')].filter(row => row.offsetWidth).length >= 2;
+                });
                 sessionStorage.setItem('gallery','WACZ');
                 await ready('ForumDL');
             } else {
@@ -80,7 +87,7 @@ if (window === top && location.hostname === 'archivebox.localhost') {
                     for (const element of root.querySelectorAll("*")) {
                         const child = element.shadowRoot || element.contentDocument;
                         if (!child) continue;
-                        if (child.location?.pathname.includes("/replay/w/")) return child;
+                        if (child.location?.pathname.includes("/_static/w/")) return child;
                         const nested = replay(child);
                         if (nested) return nested;
                     }
@@ -102,10 +109,14 @@ if (window === top && location.hostname === 'archivebox.localhost') {
                 if (group.getAttribute('aria-expanded') === 'true') group.click();
                 await wait(() => {
                     const covers = document.querySelectorAll('.stack-cover');
-                    const responses = document.querySelector('.stack-cover iframe[title="responses card"]')?.contentDocument;
-                    const chrome = document.querySelector('.stack-cover iframe[title="chrome card"]')?.contentDocument;
+                    const card = group => document.querySelector(`.output-stack-${group} .stack-cover iframe`)?.contentDocument;
+                    const responses = card('embedded_media');
+                    const chrome = card('metadata');
+                    // The reader itself runs in a sandbox. Verify its text
+                    // in the saved file and wait for its visible frame here.
+                    const reader = card('article_text')?.querySelector('iframe')?.contentDocument?.querySelector('iframe');
                     return covers.length === 6 && [...covers].every(c => !c.querySelector('.stack-no-output')) &&
-                        document.querySelector('.output-stack-article_text').innerText.includes('Prototypes') &&
+                        reader?.offsetWidth && article.body.innerText.includes('Prototypes') &&
                         [...document.querySelectorAll('.stack-cover img')].filter(img => img.naturalWidth > 0).length >= 2 &&
                         [...(responses?.images || [])].filter(img => img.complete && img.naturalWidth > 0 && img.offsetWidth).length >= 9 &&
                         chrome?.querySelector('iframe')?.contentDocument?.body?.innerText.includes('Capture timeline');

@@ -232,7 +232,14 @@ jobs:
             test -s "$snapshot/readability/content.html"
             test -s "$snapshot/archivewebpage/archivewebpage.wacz"
             if [[ "$ARTICLE" == https://news.ycombinator.com/* ]]; then
-              jq -es 'length > 2' "$snapshot/forumdl/forum.jsonl"
+              # Verify the saved thread and its replies by schema, independent
+              # of how the capture version spells the JSON-LD filename.
+              jq -e --arg url "$ARTICLE" '
+                ."@type" == "DiscussionForumPosting" and .url == $url and
+                ([.. | objects | select(."@type" == "Comment")] | length >= 2)
+              ' "$snapshot/forumdl/"*.jsonld
+            elif [[ "$ARTICLE" == https://www.jonashietala.se/* ]]; then
+              grep -Fq 'Prototypes' "$snapshot/readability/content.html"
             fi
           done
           tar -cf "$RUNNER_TEMP/${{ strategy.job-index }}.tar" users/*/snapshots
